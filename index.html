@@ -692,6 +692,18 @@ body[data-live="1"] .sync{display:block}
 .rpe.sent .dot{width:58px;height:58px;border-radius:50%;flex:none;display:grid;place-items:center;font:900 30px var(--display);color:#111}
 .rpe.sent .t{flex:1;min-width:0}.rpe.sent .t b{display:block;font:800 23px var(--display);line-height:1.05}.rpe.sent .t span{font-size:13px;color:var(--muted)}
 .rpe.sent .chg{border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:999px;padding:8px 14px;font:700 13px var(--body);cursor:pointer;flex:none}
+/* 29.11.2026 push gate: one big screen to turn reminders on (instead of only the small card) */
+.pushgate{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.pushgate .pg{width:min(440px,100%);background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);padding:24px 20px 18px;max-height:calc(100vh - 32px);overflow:auto}
+.pushgate .pg-ic{width:56px;height:56px;border-radius:16px;background:color-mix(in srgb,var(--accent) 18%,var(--surface2));color:var(--accent);display:grid;place-items:center;margin-bottom:14px}
+.pushgate h2{margin:0;font-family:var(--display);font-weight:800;font-size:30px;line-height:1;text-transform:uppercase}
+.pushgate p{margin:10px 0 0;color:var(--muted);font-size:15px}
+.pushgate ul{margin:14px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.pushgate li{display:flex;gap:10px;align-items:flex-start;font-size:15px}
+.pushgate li .n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:15px}
+.pushgate li svg.sh{vertical-align:-3px}
+.pushgate .btn{margin-top:18px}
+.pushgate .later{display:block;width:100%;margin-top:8px;padding:12px;color:var(--muted);font-weight:600;font-size:14px}
 </style>
 </head>
 <body>
@@ -1284,7 +1296,39 @@ async function tryEnter(id){if(!LIVE){enter(id);return}const pid=id;
     if(j.ok){save("tok:"+pid,j.token);enter(id)}
     else{pinBuf="";drawDots();const dd=document.getElementById("dots");dd.classList.add("err");setTimeout(()=>dd.classList.remove("err"),500);toast(j.error==="pin"?"Wrong PIN. Try again.":"Not on the hub list yet. Ask the staff.")}}
   catch(e){if(tokenOf(pid)){toast("No connection. Showing saved data.");enter(id)}else{pinBuf="";drawDots();toast("No connection. Try again when you are online.")}}}
-function afterEnter(){if(!LIVE)return;enqueue("open","today","");syncToday();if(P){pushLogin(P.id);pushReport()}}
+function afterEnter(){if(!LIVE)return;enqueue("open","today","");syncToday();if(P){pushLogin(P.id);pushReport();setTimeout(()=>pushGate(),1200)}}
+/* 29.11.2026 (Goran): "lakse ukljucivanje". On entering the hub, a player whose reminders are not on gets one big screen
+   with a single button (or, on iPhone in Safari, three steps to add the hub to the Home Screen). At most once a day,
+   until reminders are on. Uses the same OneSignal flow as the small card. */
+const SHARE_ICO='<svg class="sh" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function pushGateClose(){const g=document.getElementById("pushgate");if(g)g.remove()}
+function pushGate(force){
+  if(!P||P.id==="__staff"||document.body.dataset.staff||document.getElementById("pushgate"))return;
+  const st=pushState();if(st!=="ask"&&st!=="ios")return;
+  const k="pushgate:"+P.id;if(!force&&load(k,"")===TK)return;save(k,TK);
+  const first=(P.name||"").split(" ")[0];
+  const body=st==="ios"
+    ?`<h2>Get your reminders</h2><p>${first}, on iPhone the hub can remind you only when it is on your Home Screen. It takes 20 seconds:</p>
+      <ul><li><span class="n">1</span><span>Tap ${SHARE_ICO} <b>Share</b> at the bottom of Safari.</span></li>
+      <li><span class="n">2</span><span>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</span></li>
+      <li><span class="n">3</span><span>Open the hub from the new <b>AEK Hub</b> icon and tap <b>Turn on</b>.</span></li></ul>
+      <button class="btn" id="pg-ok" type="button">Got it</button>`
+    :`<h2>Turn on reminders</h2><p>${first}, one tap and the hub reminds you only when something is still open: check-in before training, session effort and gym after it.</p>
+      <button class="btn" id="pg-on" type="button">Turn on reminders</button>
+      <button class="later" id="pg-later" type="button">Not now</button>`;
+  const g=document.createElement("div");g.id="pushgate";g.className="pushgate";g.setAttribute("role","dialog");g.setAttribute("aria-modal","true");
+  g.innerHTML=`<div class="pg"><div class="pg-ic">${ic(st==="ios"?"clock":"check",28)}</div>${body}</div>`;
+  document.body.appendChild(g);
+  const ok=document.getElementById("pg-ok");if(ok)ok.onclick=pushGateClose;
+  const later=document.getElementById("pg-later");if(later)later.onclick=pushGateClose;
+  const on=document.getElementById("pg-on");
+  if(on)on.onclick=async()=>{on.disabled=true;on.textContent="One moment…";
+    for(let i=0;i<25&&!pushReady;i++)await new Promise(r=>setTimeout(r,200));
+    if(!pushReady){pushGateClose();toast("Reminders are still loading. Use the card on Today.");return}
+    OneSignalDeferred.push(async OS=>{try{await OS.Notifications.requestPermission();if(P&&P.id)await OS.login(P.id)}catch(err){}
+      pushGateClose();pushRefresh();toast(pushState()==="on"?"Reminders on. The hub will remind you before and after training.":"Reminders are not on. You can turn them on from the card on Today.")})};
+}
+
 /* Plan row from the server replaces the sketch content of this player. */
 function applyPlan(p,pl){if(!pl)return;p.dayType=pl.dayType||p.dayType;p.modeLabel=pl.modeLabel||p.modeLabel;p.sub=pl.sub||"";p.focus=pl.focus||"";
   p.pitch=pl.pitch&&pl.pitch.td?Object.assign({note:"Targets come from your own GPS reference."},pl.pitch):null;
