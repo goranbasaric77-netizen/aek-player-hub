@@ -1407,7 +1407,7 @@ function applyHistory(p,days){if(!days||!days.length)return;
   const lastM=H.filter(x=>x.d.date<=TK&&x.h&&x.h.match&&x.d.result&&x.d.result.td&&x.d.plan).sort((u,v)=>u.d.date<v.d.date?1:-1)[0];
   if(lastM){const pl=lastM.d.plan,ex=pl.extra||{};const wk=(ex.week||[]).find(w=>w.date===lastM.d.date);
     const opp=(wk&&wk.s?wk.s.split(" · ")[0]:"")||((pl.sub||"").split(".")[0].split(" · ").pop()||"");
-    p.lastMatch={date:lastM.date,opp:/you played|did not play/i.test(opp)?"":opp,min:Number(ex.played_min)||null,result:lastM.d.result,target:pl.pitch&&pl.pitch.td?pl.pitch:null}}
+    p.lastMatch={date:lastM.date,opp:/you played|did not play/i.test(opp)?"":opp,min:Number(ex.played_min)||null,result:lastM.d.result,target:pl.pitch&&pl.pitch.td?pl.pitch:null,ref:pl.ref&&pl.ref.td?pl.ref:null}}
   else p.lastMatch=null;
   /* 09.11.2026 (Goran): last session with GPS numbers (training or match), shown on Today when there is no pitch session */
   const lastS=H.filter(x=>x.d.date<TK&&x.d.result&&x.d.result.td).sort((u,v)=>u.d.date<v.d.date?1:-1)[0];
@@ -1554,7 +1554,7 @@ function doneData(p){const pi=PLAYERS.indexOf(p);const plan={td:[5200,5500,6800,
 /* 30.11.2026 (Goran): "a clear strip with their GPS from the match". Big numbers = the match, small = against his usual
    match for the minutes he played (the reference stays, in second place). Under 20 minutes: numbers only. */
 const lmEsc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function lastMatchCard(p){const m=p.lastMatch,r=m.result,t=m.target,ref=p.ref||{};const pctOk=t&&m.min>=20;
+function lastMatchCard(p){const m=p.lastMatch,r=m.result,t=m.target,ref=m.ref||p.ref||{};   /* referenca iz plana dana utakmice (danasnji plan ume da jos nije objavljen) */const pctOk=t&&m.min>=20;
   const d=m.date.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
   const pc=(k)=>{if(!pctOk||!t[k]||r[k]==null)return "";const v=Math.round(r[k]/t[k]*100);return `<div class="lm-p ${v>=90?"ok":"lo"}"><b>${v}%</b> of your usual for ${m.min}'</div>`};
   const tile=(k,lab,val,unit)=>`<div class="kpi"><div class="k">${lab}</div><div class="v">${val}<small>${unit}</small></div>${pc(k)}</div>`;
