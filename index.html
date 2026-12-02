@@ -1581,7 +1581,16 @@ function lastActCard(p){const a=p.lastAct;if(a.kind==="match")return lastMatchCa
   return `<div class="card"><div class="head"><div><div class="eyebrow">Your last session</div><h2>${naslov} · ${d}</h2><div class="lm-sub">Your GPS from the ${ind?"individual work":"session"}</div></div></div>
     <div class="kpis">${tile("td","Distance",(r.td/1000).toFixed(1),"km")}${tile("hsr","High speed",fmt(r.hsr||0),"m")}${tile("spr","Sprint",fmt(r.spr||0),"m")}${vmax}</div>
     ${t?`<div class="lm-ref">Your targets for the day: ${(t.td/1000).toFixed(1)} km · high speed ${fmt(t.hsr||0)} m · sprint ${fmt(t.spr||0)} m. Percentages compare with that.</div>`:""}</div>`}
+/* 02.12.2026 (Goran: "poslao sam podatke, a ne prikazuju se"): history from the backend ends with yesterday, so today's GPS
+   (sent the same evening) lives only in P.result. When today has GPS, the card uses today: a match he played keeps the
+   match view, anything else (top-up, training, individual work) is "Your last session" against today's targets. */
+function todayAsLast(p){if(!p||!p.result||!p.result.td)return null;const ex=p.extra||{};const d=new Date(TK+"T12:00:00");
+  const t=p.pitch&&p.pitch.td?{td:p.pitch.td,hsr:p.pitch.hsr,spr:p.pitch.spr}:null;const min=+ex.played_min||0;
+  if(ex.match_day&&min>0){const opp=String(p.sub||"").split(".")[0].split(" · ").pop()||"";
+    return {match:{date:d,opp:/you played|did not play/i.test(opp)?"":opp,min,result:p.result,target:t,ref:p.ref&&p.ref.td?p.ref:null}}}
+  const lab=String(p.modeLabel||"");return {act:{kind:/individ/i.test(lab+" "+(p.sub||""))?"individual":"training",date:d,result:p.result,target:t,title:lab}}}
 function renderProgress(){
+  if(LIVE&&P){const T=todayAsLast(P);if(T&&T.match){P.lastMatch=T.match;P.lastAct={kind:"match"}}else if(T)P.lastAct=T.act}
   const R=ringsOf();const c=R.c;const el=document.getElementById("v-progress");
   if(LIVE&&!P.liveHist){renderProgressLive(el,R);return}
   const days=progDays(R);
