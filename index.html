@@ -1351,10 +1351,16 @@ function sessTimeOf(p){const x=p&&p.extra;if(LIVE&&x&&x.session_time)return x.se
 function toMin(t){const [h,m]=String(t||"0:0").split(":").map(Number);return (h||0)*60+(m||0)}
 function stateFromServer(st){const o={checkins:{},gym:{},mob:{},ack:{},rpe:{}};if(!st)return o;if(st.rpe&&st.rpe.v)o.rpe[TK]=st.rpe;if(st.checkin)o.checkins[TK]=st.checkin;if(st.gym&&Object.keys(st.gym).length)o.gym[TK]=st.gym;if(st.mob&&Object.keys(st.mob).length)o.mob[TK]=Object.fromEntries(Object.entries(st.mob).map(([k,v])=>[k,!!v]));if(st.ack)o.ack[TK]=true;return o}
 async function syncToday(){if(!LIVE||!P||P.id==="__staff")return;const id=P.id;let j=null;
+  /* 03.12.2026 (Goran): until the server answers, show the plan saved for TODAY on this phone, or "Loading your plan";
+     never the sketch content (a player saw "You played 81 minutes yesterday" for a few seconds without having played). */
+  const c0=load("today:"+id,null);
+  if(c0&&c0.ok&&c0.date===TK){P.planWait=false;if(c0.plan)applyPlan(P,c0.plan);else P.noPlan=true;P.result=c0.result||null}
+  else{P.noPlan=true;P.planWait=true}
+  renderAll();
   try{j=await api("today",{token:tokenOf(id),date:TK});if(j.ok)save("today:"+id,j);else if(j.error==="auth"){save("tok:"+id,null);toast("Session expired. Please log in again.");return}}
   catch(e){j=load("today:"+id,null);if(!j){toast("No connection. Your plan will load when you are online.")}}
   if(!j||!j.ok||P.id!==id)return;
-  if(j.plan)applyPlan(P,j.plan);else P.noPlan=true;
+  P.planWait=false;if(j.plan)applyPlan(P,j.plan);else P.noPlan=true;
   P.result=j.result||null;P.teamPulse=j.team||null;
   if(!hasLocalToday(pstate())&&j.state&&(j.state.checkin||j.state.rpe||Object.keys(j.state.gym||{}).length||j.state.ack))psave(stateFromServer(j.state));
   renderAll();flush();loadHistory(P,false)}
@@ -1369,7 +1375,7 @@ function liveRows(){const rows=(TEAMDATA&&TEAMDATA.rows)||[];const byId={};rows.
     return {p,i,opened:!!(st.opened||c),ci:!!c,ready:c?readinessOf(c):null,at:c?c.at:null,ack:!!st.ack,vals:R.vals,gymDone:R.gymDone,gymTotal:R.gymTotal,lastOpen:st.lastOpen||null,sore:c?(c.zones||[]):[],local:true,live:true,rpe:(st.rpe&&st.rpe.v)||null,rpeAt:(st.rpe&&st.rpe.at)||null}})}
 function adoptLive(p){loadHistory(p,true);const r=((TEAMDATA&&TEAMDATA.rows)||[]).find(x=>x.player===p.id);if(!r)return;if(r.plan)applyPlan(p,r.plan);else p.noPlan=true;p.result=r.result||null;save("p:"+p.id,stateFromServer(r.state))}
 function renderNoPlan(){const R=ringsOf();const c=R.c;const el=document.getElementById("v-today");
-  el.innerHTML=`<div class="card hero"><div class="row"><div><div class="eyebrow">${TODAY.toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"})}</div><div class="big">Plan not published yet</div><div class="sub">The staff publishes your targets for today a little later. Your morning check-in is open now.</div></div>${triple([R.ci,null,null],132,`<span data-count="${R.ci}">0</span><small>check-in</small>`)}</div>
+  el.innerHTML=`<div class="card hero"><div class="row"><div><div class="eyebrow">${TODAY.toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"})}</div><div class="big">${P.planWait?"Loading your plan":"Plan not published yet"}</div><div class="sub">${P.planWait?"One moment, getting today's plan. Your morning check-in is open now.":"The staff publishes your targets for today a little later. Your morning check-in is open now."}</div></div>${triple([R.ci,null,null],132,`<span data-count="${R.ci}">0</span><small>check-in</small>`)}</div>
   <div class="goals"><button class="goal ${R.ci>=100?"done":""}" style="--c:var(--r1)" data-v="checkin"><span class="dot"></span><span class="t">Morning check-in<small>${c?"Sent at "+c.at+" · "+readyWord(readinessOf(c))+" "+readinessOf(c):"60 seconds · tells the staff how you feel"}</small></span><span class="p">${c?"✓":"0"}<small>${c?"":"/1"}</small></span><span class="chev">›</span></button></div></div>${weatherCard()}`;
   el.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));animateRings(el);wxRefresh()}
 
