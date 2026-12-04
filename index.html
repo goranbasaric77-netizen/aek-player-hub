@@ -1347,8 +1347,15 @@ function applyPlan(p,pl){if(!pl)return;p.dayType=pl.dayType||p.dayType;p.modeLab
   if(pl.ref&&pl.ref.td)p.ref=Object.assign({},p.ref,pl.ref);
   if(pl.speedDays!=null)p.speedDays=pl.speedDays;if(pl.lastSpeed!=null)p.lastSpeed=pl.lastSpeed;if(pl.lastMin!=null)p.lastMin=pl.lastMin;p.extra=pl.extra&&typeof pl.extra==="object"?pl.extra:null;p.noPlan=false}
 /* next match and session times come from the hub (GPS 2.5 microcycle) in live mode; the demo constants stay for the sketch */
-function nextMatchOf(p){const x=p&&p.extra&&p.extra.next;if(!LIVE||!x||!x.date)return NEXT_MATCH;const [y,m,d]=x.date.split("-").map(Number);const [hh,mm]=(x.time||"00:00").split(":").map(Number);
-  return {when:new Date(y,m-1,d,hh,mm),opp:x.opp||x.comp||"Match",where:(x.where||"Match")+" · "+new Date(y,m-1,d).toLocaleDateString("en-GB",{weekday:"short"})+" "+(x.time||"")}}
+/* 2026-12-04 (Goran: brojac uvek iz nedeljnog plana): plan nosi next + fixtures (naredne utakmice iz Weekly Plan-a i rasporeda);
+   Hub ih pamti, pa brojac radi i kad plan za danas jos nije poslat. Utakmica vazi do 2 h posle pocetka. */
+function nextMatchOf(p){if(!LIVE)return NEXT_MATCH;const x=p&&p.extra;let L=[];
+  if(x&&x.next&&x.next.date)L.push(x.next);if(x&&Array.isArray(x.fixtures))L=L.concat(x.fixtures);
+  if(L.length){try{localStorage.setItem("aek_fixtures",JSON.stringify(L))}catch(e){}}else{try{L=JSON.parse(localStorage.getItem("aek_fixtures")||"[]")}catch(e){L=[]}}
+  const now=Date.now(),M=L.filter(f=>f&&f.date).map(f=>{const [y,m,d]=f.date.split("-").map(Number);const [hh,mm]=(f.time||"00:00").split(":").map(Number);
+    return {when:new Date(y,m-1,d,hh||0,mm||0),opp:f.opp||f.comp||"Match",where:(f.where||"Match")+" · "+new Date(y,m-1,d).toLocaleDateString("en-GB",{weekday:"short"})+" "+(f.time||"")}})
+    .filter(m=>m.when.getTime()+2*3600e3>now).sort((a,b)=>a.when-b.when);
+  return M[0]||{when:null,opp:"Next match",where:"date to be confirmed"}}
 function sessTimeOf(p){const x=p&&p.extra;if(LIVE&&x&&x.session_time)return x.session_time;return "11:00"}
 function toMin(t){const [h,m]=String(t||"0:0").split(":").map(Number);return (h||0)*60+(m||0)}
 function stateFromServer(st){const o={checkins:{},gym:{},mob:{},ack:{},rpe:{}};if(!st)return o;if(st.rpe&&st.rpe.v)o.rpe[TK]=st.rpe;if(st.checkin)o.checkins[TK]=st.checkin;if(st.gym&&Object.keys(st.gym).length)o.gym[TK]=st.gym;if(st.mob&&Object.keys(st.mob).length)o.mob[TK]=Object.fromEntries(Object.entries(st.mob).map(([k,v])=>[k,!!v]));if(st.ack)o.ack[TK]=true;return o}
@@ -1530,7 +1537,7 @@ function renderToday(){
   let restLeft=0;const REST=90;const rg=document.getElementById("rest-go"),rt=document.getElementById("rest-t"),rc=el.querySelector("#rest circle.p"),rv=el.querySelector("#rest [data-count]");
   if(rg)rg.onclick=()=>{if(restLeft>0){restLeft=1;return}restLeft=REST;document.getElementById("rest").classList.add("running");rg.textContent="Stop";const C=2*Math.PI*40;const tick=()=>{restLeft--;rv.textContent=restLeft;rt.textContent=`Rest · ${restLeft} s left`;rc.setAttribute("stroke-dashoffset",C*(1-restLeft/REST));if(restLeft<=0){clearInterval(iv);timers=timers.filter(x=>x!==iv);document.getElementById("rest").classList.remove("running");rg.textContent="Start";rt.textContent="Rest timer · 90 s";rv.textContent="0";rc.setAttribute("stroke-dashoffset",C);toast("Rest over. Next set.");if(navigator.vibrate)navigator.vibrate([80,40,80])}};const iv=setInterval(tick,1000);timers.push(iv);rv.textContent=REST;rt.textContent=`Rest · ${REST} s left`;rc.style.transition="stroke-dashoffset 1s linear";rc.setAttribute("stroke-dashoffset",0)};
   // countdown
-  const cd=document.getElementById("cd");const up=()=>{let s=Math.max(0,Math.floor((nextMatchOf(P).when-new Date())/1000));const d=Math.floor(s/86400);s-=d*86400;const hh=Math.floor(s/3600);s-=hh*3600;const mm=Math.floor(s/60);[...cd.querySelectorAll("b")].forEach((b,i)=>b.textContent=[d,hh,mm][i])};up();const iv=setInterval(up,15000);timers.push(iv);
+  const cd=document.getElementById("cd");const up=()=>{const W=nextMatchOf(P).when;if(!W){[...cd.querySelectorAll("b")].forEach(b=>b.textContent="—");return}let s=Math.max(0,Math.floor((W-new Date())/1000));const d=Math.floor(s/86400);s-=d*86400;const hh=Math.floor(s/3600);s-=hh*3600;const mm=Math.floor(s/60);[...cd.querySelectorAll("b")].forEach((b,i)=>b.textContent=[d,hh,mm][i])};up();const iv=setInterval(up,15000);timers.push(iv);
   animateRings(el);
   wxRefresh();
 }
