@@ -638,6 +638,13 @@ body[data-live="1"] .sync{display:block}
 .sp2 .bd .bic{opacity:.35;display:grid;place-items:center}.sp2 .bd.on{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 22%,transparent),var(--surface2));color:var(--accent)}.sp2 .bd.on .bic{opacity:1}
 .sp2 .bd b{display:block;font:800 13px var(--display);line-height:1.1;margin-top:4px;color:var(--fg)}.sp2 .bd span{font-size:10px;color:var(--muted)}
 .sp2 .bmsg{margin:0 12px 14px;font-size:12.5px;color:var(--muted);min-height:18px;text-align:center}
+/* New record badge when the record is broken (05.12.2026): solid gold, glow, shine, the new speed instead of "personal best" */
+.sp2 .s2badges{padding-top:6px;padding-bottom:16px}
+.sp2 .bd.on.rec{position:relative;overflow:hidden;background:linear-gradient(160deg,#FFE766,var(--accent) 55%,#E6B800);border-color:#E6B800;color:#111;box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 60%,transparent);transform:translateY(-3px) scale(1.04)}
+.sp2 .bd.on.rec b{color:#111;font-size:14px;letter-spacing:.02em}.sp2 .bd.on.rec span:not(.bic){color:#111;font-weight:800;font-size:12px}.sp2 .bd.on.rec .bic{color:#111}
+.sp2 .bd.on.rec::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:38%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.7),transparent);transform:skewX(-18deg);animation:recshine 3s ease-in-out infinite;pointer-events:none}
+@keyframes recshine{0%,55%{left:-60%}100%{left:130%}}
+@media (prefers-reduced-motion:reduce){.sp2 .bd.on.rec::after{animation:none;display:none}}
 .sp2sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:60}.sp2sheet.on{display:flex}
 .sp2sheet .sh{width:100%;max-width:440px;background:var(--surface);color:var(--fg);border-radius:24px 24px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));animation:sp2up .3s ease}@keyframes sp2up{from{transform:translateY(100%)}to{transform:none}}
 .sp2sheet .s2vs{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.sp2sheet .s2vs .s2p{text-align:center;width:38%}.sp2sheet .s2vs .ph{width:58px;height:58px;border-radius:50%;overflow:hidden;border:2px solid var(--line);margin:0 auto;display:grid;place-items:center;background:var(--surface3);font:800 18px var(--display);color:var(--muted)}.sp2sheet .s2vs .ph img{width:100%;height:100%;object-fit:cover;object-position:top}
@@ -1125,9 +1132,9 @@ function speedCard(S){
   const B=[["bolt","Fastest match","of your season",!!(M&&M.fastest),"Your top speed in a match beat every match before."],
     ["trend","Top 3 speed","in the last match",!!(M&&M.v_rank&&M.v_rank<=3),"Be one of the three fastest players in a match."],
     ["target","95% club",S.label,!!(S.top&&S.top>=S.speed95),"Hit "+f1(S.speed95)+" km/h or more in a week."],
-    ["trophy","New record","personal best",!!S.pb,"Run faster than "+f1(S.record)+" km/h."+(S.top&&!S.pb?" You are "+f1(S.record-S.top)+" km/h away "+S.label+".":"")],
+    ["trophy","New record",S.pb&&S.top?f1(S.top)+" km/h":"personal best",!!S.pb,S.pb&&S.top?"New personal best: "+f1(S.top)+" km/h"+(S.prev_record?", +"+f1(S.top-S.prev_record)+" on your old record ("+f1(S.prev_record)+")":"")+".":"Run faster than "+f1(S.record)+" km/h."+(S.top&&!S.pb?" You are "+f1(S.record-S.top)+" km/h away "+S.label+".":""),S.pb?"rec":""],
     ["flag","Fastest in squad",S.label,S.rank===1,"Finish the week with the top speed in the squad."]];
-  h+=`<div class="bdt">Badges</div><div class="s2badges">${B.map(b=>`<button class="bd ${b[3]?"on":""}" data-msg="${(b[3]?"Unlocked. ":"Locked. ")+b[4]}"><span class="bic">${ic(b[0],26)}</span><b>${b[1]}</b><span>${b[2]}</span></button>`).join("")}</div><div class="bmsg">Tap a badge.</div></div>`;
+  h+=`<div class="bdt">Badges</div><div class="s2badges">${B.map(b=>`<button class="bd ${b[3]?"on":""} ${b[5]||""}" data-msg="${(b[3]?"Unlocked. ":"Locked. ")+b[4]}"><span class="bic">${ic(b[0],26)}</span><b>${b[1]}</b><span>${b[2]}</span></button>`).join("")}</div><div class="bmsg">${S.pb?"Unlocked. "+B[3][4]:"Tap a badge."}</div></div>`;
   return h;
 }
 function speedCardInit(root){
