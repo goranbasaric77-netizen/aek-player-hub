@@ -179,14 +179,15 @@ function today(who, body) {
   var result = rows("Results").filter(function (r) { return cellDate(r.date) === date && String(r.player) === who.id; }).pop() || null;
   var log = rows("Log").filter(function (r) { return cellDate(r.date) === date; });
   var mine = log.filter(function (r) { return String(r.player) === who.id; });
+  var planO = plan ? planOut(plan) : null;
   var checkedIn = {};
   log.forEach(function (r) { if (r.type === "checkin") checkedIn[r.player] = 1; });
   var nPlayers = rows("Players").filter(function (r) { return r.role !== "staff" && String(r.active) !== "0"; }).length;
   return {
     ok: true, date: date, player: who.id, name: who.name,
-    plan: plan ? planOut(plan) : null,
+    plan: planO,
     result: result ? { td: num(result.td), hsr: num(result.hsr), spr: num(result.spr), vmax: num(result.vmax) } : null,
-    state: stateFrom(mine),
+    state: stateFrom(mine, planO, date, result),
     team: { total: nPlayers, checkedIn: Object.keys(checkedIn).length }
   };
 }
@@ -203,11 +204,33 @@ function planOut(r) {
   };
 }
 
-/* Rebuild a player's state for one day from their log rows (last value wins). */
-function stateFrom(mine) {
+/* 08.12.2026 (Goran: Zine had session effort 8 on match day at 11:35, match at 22:00): for a player in the match squad
+   an effort sent before the match ends (kick-off + 105 min, at most 23:55 Athens) does not count, unless the GPS result
+   is already in. plan = planOut(...) of that player and day. Gym-only players on match day are not affected. */
+function matchEndMs(plan, date) {
+  var x = plan && plan.extra;
+  if (!x || !x.match_day || x.gym_only) return null;
+  var t = (x.next && x.next.date === date && x.next.time) || x.session_time;
+  var m = String(t || "").match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  var min = Math.min(Number(m[1]) * 60 + Number(m[2]) + 105, 23 * 60 + 55);
+  var hh = ("0" + Math.floor(min / 60)).slice(-2), mm = ("0" + (min % 60)).slice(-2);
+  return Utilities.parseDate(date + " " + hh + ":" + mm, "Europe/Athens", "yyyy-MM-dd HH:mm").getTime();
+}
+
+function rpeTooEarly(ts, plan, date, result) {
+  if (result) return false;
+  var end = matchEndMs(plan, date);
+  return end !== null && new Date(ts).getTime() < end;
+}
+
+/* Rebuild a player's state for one day from their log rows (last value wins).
+   plan, date, result (optional): an effort sent too early on match day is skipped (rpeTooEarly). */
+function stateFrom(mine, plan, date, result) {
   var st = { checkin: null, gym: {}, mob: {}, ack: false, opened: false, lastOpen: null, note: "", rpe: null };
   mine.sort(function (a, b) { return new Date(a.ts) - new Date(b.ts); });
   mine.forEach(function (r) {
+    if (r.type === "rpe" && date && rpeTooEarly(r.ts, plan, date, result)) return;
     var t = r.type;
     if (t === "open") { st.opened = true; st.lastOpen = hhmm(r.ts); }
     else if (t === "checkin") { st.checkin = jsonOrNull(r.value); st.opened = true; }
@@ -233,6 +256,23 @@ function logEvents(who, body) {
   if (!ev.length) return { ok: true, n: 0 };
   var sh = sheet("Log");
   var device = String(body.device || "").slice(0, 60);
+  // 08.12.2026: an effort sent before the end of the match (match squad, no GPS result yet) is not written
+  var early = {};
+  ev.forEach(function (e) {
+    if (e.type !== "rpe") return;
+    var d = String(e.date || dayKey());
+    if (early[d] === undefined) {
+      var pr = rows("Plan").filter(function (r) { return cellDate(r.date) === d && String(r.player) === who.id; }).pop();
+      var rs = rows("Results").filter(function (r) { return cellDate(r.date) === d && String(r.player) === who.id; }).pop();
+      early[d] = { plan: pr ? planOut(pr) : null, result: rs || null };
+    }
+  });
+  ev = ev.filter(function (e) {
+    if (e.type !== "rpe") return true;
+    var k = early[String(e.date || dayKey())];
+    return !rpeTooEarly(e.ts || Date.now(), k.plan, String(e.date || dayKey()), k.result);
+  });
+  if (!ev.length) return { ok: true, n: 0 };
   var out = ev.slice(0, 200).map(function (e) {
     return [new Date(e.ts || Date.now()).toISOString(), String(e.date || dayKey()), who.id, String(e.type || ""), String(e.key === undefined ? "" : e.key),
             typeof e.value === "object" ? JSON.stringify(e.value) : String(e.value === undefined ? "" : e.value), device];
@@ -254,7 +294,8 @@ function team(who, body) {
   rows("Results").filter(function (r) { return cellDate(r.date) === date; }).forEach(function (r) { results[String(r.player)] = { td: num(r.td), hsr: num(r.hsr), spr: num(r.spr), vmax: num(r.vmax) }; });
   var out = players.map(function (p) {
     var mine = log.filter(function (r) { return String(r.player) === String(p.id); });
-    return { player: String(p.id), name: p.name, state: stateFrom(mine), plan: plans[String(p.id)] || null, result: results[String(p.id)] || null };
+    var pid = String(p.id);
+    return { player: pid, name: p.name, state: stateFrom(mine, plans[pid] || null, date, results[pid] || null), plan: plans[pid] || null, result: results[pid] || null };
   });
   return { ok: true, date: date, rows: out };
 }
@@ -548,7 +589,7 @@ function history(who, body) {
   rows("Results").forEach(function (r) { var d = cellDate(r.date); if (want[d] && String(r.player) === pid) results[d] = { td: num(r.td), hsr: num(r.hsr), spr: num(r.spr), vmax: num(r.vmax) }; });
   rows("Log").forEach(function (r) { var d = cellDate(r.date); if (want[d] && String(r.player) === pid) (logs[d] = logs[d] || []).push(r); });
   return { ok: true, player: pid, days: dates.map(function (d) {
-    return { date: d, plan: plans[d] || null, result: results[d] || null, state: stateFrom(logs[d] || []) };
+    return { date: d, plan: plans[d] || null, result: results[d] || null, state: stateFrom(logs[d] || [], plans[d] || null, d, results[d] || null) };
   }) };
 }
 

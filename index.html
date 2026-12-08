@@ -1194,13 +1194,19 @@ const RPE_H=["Like a walk","Could do it again right now","Comfortable","Working,
 const RPE_C=["#3BD67C","#3BD67C","#7ED957","#B8D94A","#FFD100","#F6B73C","#F59A3C","#F27B45","#F25C54","#E5383B"];
 let rpeDraft=0,rpeEditing=false;
 function rpeToday(){const st=pstate();return (st.rpe&&st.rpe[TK])||null}
+/* 08.12.2026 (Goran: Zine had "Session effort 8" on match day at 11:35, match at 22:00): for a player in the match squad
+   the effort question opens only after the match (kick-off + 105 min, at most 23:55) or when the GPS result arrives.
+   Same rule in the backend (rpeTooEarly). Gym-only players on match day keep the old rule (their gym session). */
+function matchEndMin(p){const x=(p&&p.extra)||{};if(!x.match_day||x.gym_only)return null;
+  const t=(x.next&&x.next.date===TK&&x.next.time)||x.session_time;return t?Math.min(toMin(t)+105,23*60+55):null}
 function rpeCard(nm,sessT){
   if(!P)return "";const staff=!!document.body.dataset.staff; /* 14.11: staff sees the card as a preview, nothing is saved */
   const isMatch=/match/i.test((P.dayType||"")+" "+(P.modeLabel||""))&&!/day off/i.test(P.modeLabel||"");
   if(!P.pitch&&!isMatch)return "";
-  const over=LIVE?(!!P.result||nm>=toMin(sessT)+75):(demoAfter||nm>=toMin(sessT)+75);
+  const mEnd=LIVE?matchEndMin(P):null;
+  const over=LIVE?(!!P.result||(mEnd!=null?nm>=mEnd:nm>=toMin(sessT)+75)):(demoAfter||nm>=toMin(sessT)+75);
   const r=rpeToday();
-  if(!over&&!r)return "";
+  if(!over&&(!r||mEnd!=null))return "";      /* match day: an effort sent before the match is not shown either */
   if(r&&!rpeEditing){const hist=P.rpeHist||[];const avg=hist.length>=3?(hist.reduce((a,b)=>a+b,0)/hist.length).toFixed(1):null;
     return `<div class="card rpe sent"><span class="dot" style="background:${RPE_C[r.v-1]}">${r.v}</span><span class="t"><b>Session effort · ${RPE_W[r.v-1]}</b><span>Sent at ${r.at}${avg?" · your usual "+avg:""} · thank you</span></span>${staff?"":`<button class="chg" onclick="rpeEdit()">Change</button>`}</div>`}
   if(r&&!rpeDraft)rpeDraft=r.v;
@@ -1220,6 +1226,7 @@ function rpePick(n){rpeDraft=n;const card=document.getElementById("rpecard");if(
   if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}}
 function rpeSend(){if(!rpeDraft){document.getElementById("rpeerr").textContent="Tap a bar first";return}
   if(document.body.dataset.staff){toast("Staff preview. Only the player can send.");return}
+  const mEnd=LIVE?matchEndMin(P):null;if(mEnd!=null&&!P.result&&nowMinutes()<mEnd){toast("Rate the match after the final whistle.");render("today");return}
   const s=pstate();s.rpe=s.rpe||{};s.rpe[TK]={v:rpeDraft,at:new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})};psave(s);
   enqueue("rpe","",s.rpe[TK]);rpeDraft=0;rpeEditing=false;render("today");toast("Session effort sent. Thank you.");
   const k=document.querySelector(".rpe.sent");if(k)k.classList.add("rpe-thanks");if(navigator.vibrate)try{navigator.vibrate([12,40,12])}catch(e){}}
