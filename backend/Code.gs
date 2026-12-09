@@ -83,6 +83,7 @@ function doPost(e) {
     if (a === "auth") return out(auth(body));
     if (a === "feed") return out(feed(body));
     if (a === "push_status") return out(pushStatus(body));
+    if (a === "export") return out(exportAll(body));
     var who = whoIs(body.token);
     if (!who) return out({ ok: false, error: "auth" });
     if (a === "today") return out(today(who, body));
@@ -350,6 +351,41 @@ function pushStatus(body) {
     return { player: String(p.id), name: p.name, state: on ? "on" : (newest ? newest.state : "unknown"), seen: newest ? newest.date : "" };
   });
   return { ok: true, n_on: out.filter(function (x) { return x.state === "on"; }).length, n: out.length, rows: out };
+}
+
+/* ------------------------------------------------------------------ export (platform, 09.12.2026)
+   Goran 09.12.2026 ("Kreni", Faza 2): the platform takes over this backend. Until the switch it keeps a copy of
+   everything and checks that it computes the same. Read only, staff PIN. Besides the raw sheets it returns what this
+   script computes itself (team state for today and yesterday, today's reminder plan), so the two can be compared. */
+function exportAll(body) {
+  var staff = rows("Players").filter(function (r) { return r.role === "staff"; })[0];
+  if (!staff || String(body.key || "") !== String(staff.pin)) return { ok: false, error: "key" };
+  var iso = function (v) { return v instanceof Date ? v.toISOString() : v; };
+  var plain = function (name, fix) {
+    return rows(name).map(function (r) {
+      var o = {};
+      Object.keys(r).forEach(function (k) { o[k] = iso(r[k]); });
+      if (fix) fix(o, r);
+      return o;
+    });
+  };
+  var day = function (o, r) { if ("date" in r) o.date = cellDate(r.date); };
+  var push = pushSheet(), nPush = push.getLastRow(), pushRows = [];
+  if (nPush >= 2) push.getRange(2, 1, nPush - 1, PUSH_HEAD.length).getValues().forEach(function (r) {
+    pushRows.push({ date: cellDate(r[0]), player: String(r[1]), phase: String(r[2]), ts: iso(r[3]) });
+  });
+  var now = new Date(), d0 = dayKey(now), d1 = dayKey(new Date(now.getTime() - 86400000));
+  var staffWho = { id: String(staff.id), name: staff.name, role: "staff" };
+  return {
+    ok: true, version: VERSION, now: now.toISOString(), today: d0,
+    players: plain("Players", function (o) { o.pin = String(o.pin); o.id = String(o.id); }),
+    tokens: plain("Tokens", function (o) { o.player = String(o.player); }),
+    plan: plain("Plan", function (o, r) { day(o, r); o.player = String(o.player); o.act_time = timeStr(r.act_time); }),
+    results: plain("Results", function (o, r) { day(o, r); o.player = String(o.player); }),
+    log: plain("Log", function (o, r) { day(o, r); o.player = String(o.player); o.ts = r.ts instanceof Date ? r.ts.toISOString() : String(r.ts); }),
+    push: pushRows,
+    computed: { team: [team(staffWho, { date: d1 }), team(staffWho, { date: d0 })], reminders: reminderPlan(d0) }
+  };
 }
 
 /* ------------------------------------------------------------------ feed (bridge from GPS 2.5) */
