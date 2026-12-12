@@ -254,6 +254,7 @@ h1,h2,h3{margin:0;font-family:var(--display);line-height:1}
 .gymsum{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:var(--surface2);border-radius:14px;padding:12px 14px;margin-bottom:12px}
 .gymsum .t1{font-family:var(--display);font-weight:800;font-size:20px;line-height:1}
 .gymsum .t2{color:var(--muted);font-size:12.5px;margin-top:4px}
+.gymsave{font-size:12px;font-weight:600;margin-top:5px}.gymsave.ok{color:var(--good,#1f9d55)}.gymsave.wait{color:var(--warn,#c77700)}
 .gymsum .bar{margin-top:8px;height:8px}
 .gymsum .bar i{background:var(--r3)}
 .slots{display:grid;grid-template-columns:1fr;gap:12px}
@@ -1301,17 +1302,22 @@ async function api(action,data){if(!LIVE)throw new Error("offline");const ctl=ne
   try{const r=await fetch(CFG.url,{method:"POST",body:JSON.stringify(Object.assign({action,device:DEVICE},data||{})),redirect:"follow",signal:ctl.signal});if(!r.ok)throw new Error("http "+r.status);const j=await r.json();syncDot(true);return j}
   catch(e){syncDot(false);throw e}finally{clearTimeout(to)}}
 let netOK=null;
-function syncDot(ok){netOK=ok;const d=document.getElementById("sync");if(!d)return;const q=queue().length;d.className="sync "+(ok===false?"off":q?"pending":"ok");d.title=ok===false?"No connection, changes are saved on this phone and sent later":q?q+" change(s) waiting to send":"Connected, everything sent"}
+function syncDot(ok){netOK=ok;gymSaveLabel();const d=document.getElementById("sync");if(!d)return;const q=queue().length;d.className="sync "+(ok===false?"off":q?"pending":"ok");d.title=ok===false?"No connection, changes are saved on this phone and sent later":q?q+" change(s) waiting to send":"Connected, everything sent"}
 function queue(){return load("queue",[])}
+/* 12.12.2026: the gym card says whether the ticked sets reached the staff ("Saved") or are still on this phone only. */
+function gymSaveLabel(){const el=document.getElementById("gymsave");if(!el||!P)return;const st=pstate();const any=Object.values(st.gym[TK]||{}).some(v=>v>0);
+  const wait=queue().some(e=>e.player===P.id&&e.date===TK&&e.type==="gym");
+  el.className="gymsave "+(!any?"":wait?"wait":"ok");
+  el.textContent=!any||!LIVE?"":wait?(netOK===false?"Not sent yet: no connection. Saved on this phone, sent when you are online.":"Sending…"):"✓ Saved. Staff can see your sets."}
 function enqueue(type,key,value){if(!LIVE||!P||document.body.dataset.staff)return; /* 05.11.2026: staff samo gleda, ne beleži događaje igrača */const q=queue();q.push({ts:Date.now(),date:TK,player:P.id,type,key:key==null?"":String(key),value:value==null?"":value});save("queue",q);syncDot(netOK);flushSoon()}
 let flushT=null;function flushSoon(){clearTimeout(flushT);flushT=setTimeout(flush,900)}
 let flushing=false;
-async function flush(){if(!LIVE||flushing)return;const q=queue();if(!q.length){syncDot(netOK);return}flushing=true;
+async function flush(){if(!LIVE||flushing)return;const q=queue();if(!q.length){syncDot(netOK);return}flushing=true;let again=false;
   try{const byP={};q.forEach(e=>{(byP[e.player]=byP[e.player]||[]).push(e)});
     for(const id in byP){const tok=tokenOf(id);if(!tok){if(document.body.dataset.staff)save("queue",queue().filter(e=>e.player!==id));continue}const batch=byP[id];const j=await api("log",{token:tok,events:batch});
-      if(j.ok){const sent=new Set(batch.map(e=>e.ts+"|"+e.type+"|"+e.key));save("queue",queue().filter(e=>!(e.player===id&&sent.has(e.ts+"|"+e.type+"|"+e.key))))}
+      if(j.ok){again=true;const sent=new Set(batch.map(e=>e.ts+"|"+e.type+"|"+e.key));save("queue",queue().filter(e=>!(e.player===id&&sent.has(e.ts+"|"+e.type+"|"+e.key))))}
       else if(j.error==="auth"){save("tok:"+id,null);toast("Session expired. Please log in again.")}}
-  }catch(e){}finally{flushing=false;syncDot(netOK)}}
+  }catch(e){}finally{flushing=false;syncDot(netOK);if(again&&queue().length)flushSoon()}}   /* 12.12.2026: a tap made while sending goes right after, not at the next opening */
 window.addEventListener("online",()=>{flush()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){flush();if(P&&LIVE)enqueue("open","today","")}});
 async function tryEnter(id){if(!LIVE){enter(id);return}const pid=id;
@@ -1373,6 +1379,25 @@ function nextMatchOf(p){if(!LIVE)return NEXT_MATCH;const x=p&&p.extra;let L=[];
 function sessTimeOf(p){const x=p&&p.extra;if(LIVE&&x&&x.session_time)return x.session_time;return "11:00"}
 function toMin(t){const [h,m]=String(t||"0:0").split(":").map(Number);return (h||0)*60+(m||0)}
 function stateFromServer(st){const o={checkins:{},gym:{},mob:{},ack:{},rpe:{}};if(!st)return o;if(st.rpe&&st.rpe.v)o.rpe[TK]=st.rpe;if(st.checkin)o.checkins[TK]=st.checkin;if(st.gym&&Object.keys(st.gym).length)o.gym[TK]=st.gym;if(st.mob&&Object.keys(st.mob).length)o.mob[TK]=Object.fromEntries(Object.entries(st.mob).map(([k,v])=>[k,!!v]));if(st.ack)o.ack[TK]=true;return o}
+/* 12.12.2026 (Goran; Georgiev: gym sets not kept after reopening the hub): the server state for today is merged into this
+   phone on every entry, not only when the phone has nothing for today (a player using two places, e.g. the home screen app
+   and the browser from a notification, saw only what that place had). The server wins for every set, mobility item,
+   check-in, effort and ready mark, except a change still waiting to be sent; something ticked here that never reached the
+   server and is not waiting is sent again. */
+function mergeServer(srv){if(!P||!srv)return;const s=pstate();const pend=new Set(queue().filter(e=>e.player===P.id&&e.date===TK).map(e=>e.type+"|"+e.key));
+  if(srv.checkin&&!pend.has("checkin|"))s.checkins[TK]=srv.checkin;
+  else if(!srv.checkin&&s.checkins[TK]&&!pend.has("checkin|"))enqueue("checkin","",s.checkins[TK]);
+  if(srv.rpe&&srv.rpe.v&&!pend.has("rpe|")){s.rpe=s.rpe||{};s.rpe[TK]=srv.rpe}
+  const sg=srv.gym||{},g=Object.assign({},s.gym[TK]||{});
+  Object.keys(sg).forEach(k=>{if(!pend.has("gym|"+k))g[k]=Number(sg[k])||0});
+  Object.keys(g).forEach(k=>{if(!(k in sg)&&!pend.has("gym|"+k)&&g[k]>0)enqueue("gym",k,g[k])});
+  if(Object.keys(g).length)s.gym[TK]=g;
+  const sm=srv.mob||{},m=Object.assign({},s.mob[TK]||{});
+  Object.keys(sm).forEach(k=>{if(!pend.has("mob|"+k))m[k]=!!Number(sm[k])});
+  Object.keys(m).forEach(k=>{if(!(k in sm)&&!pend.has("mob|"+k)&&m[k])enqueue("mob",k,1)});
+  if(Object.keys(m).length)s.mob[TK]=m;
+  if(srv.ack&&!pend.has("ack|"))s.ack[TK]=true;
+  psave(s)}
 async function syncToday(){if(!LIVE||!P||P.id==="__staff")return;const id=P.id;let j=null;
   /* 03.12.2026 (Goran): until the server answers, show the plan saved for TODAY on this phone, or "Loading your plan";
      never the sketch content (a player saw "You played 81 minutes yesterday" for a few seconds without having played). */
@@ -1385,7 +1410,7 @@ async function syncToday(){if(!LIVE||!P||P.id==="__staff")return;const id=P.id;l
   if(!j||!j.ok||P.id!==id)return;
   P.planWait=false;if(j.plan)applyPlan(P,j.plan);else P.noPlan=true;
   P.result=j.result||null;P.teamPulse=j.team||null;
-  if(!hasLocalToday(pstate())&&j.state&&(j.state.checkin||j.state.rpe||Object.keys(j.state.gym||{}).length||j.state.ack))psave(stateFromServer(j.state));
+  if(j.state)mergeServer(j.state);
   renderAll();flush();loadHistory(P,false)}
 let TEAMDATA=null;
 async function loadTeam(){const tok=tokenOf("__staff");let j=null;
@@ -1535,7 +1560,7 @@ function renderToday(){
   if(!ex.length&&GO){h+=`<div class="card step ${stCls(2)}" id="s3"><div class="stepnum">3</div><div class="shead"><div class="time">${gymT||"—"}<small>gym</small></div><div><div class="eyebrow">Step 3 · gym${LIVE&&P.extra&&P.extra.time_known===false?" · time tbc":""}</div><h2>Gym session</h2></div><span class="pill y">With the staff</span></div><div class="muted" style="line-height:1.5">The staff gives you the program in the gym.</div></div>`}
   else if(!ex.length){h+=`<div class="card step ${stCls(2)}" id="s3"><div class="stepnum">3</div><div class="shead"><div class="time">—<small>gym</small></div><div><div class="eyebrow">Step 3 · gym</div><h2>No gym planned today</h2></div></div><div class="muted" style="line-height:1.5">${P.extra&&P.extra.match_day?"Match day. Recovery comes after the game.":"Nothing to tick off today. The gym ring counts as closed."}</div></div>`}
   else h+=`<div class="card step ${stCls(2)}" id="s3"><div class="stepnum">3</div><div class="shead"><div class="time">${LIVE?(P.pitch?"after":gymT):"12:15"}<small>${LIVE&&P.pitch?"the pitch":cur===2?"now":"start"}</small></div><div><div class="eyebrow">Step 3 · gym · ${ex.length} exercises · ≈ ${Math.round(R.gymTotal*2.2)} min</div><h2>${P.gym.title}</h2></div></div>
-  <div class="gymsum"><div><div class="t1">${R.gymDone} of ${R.gymTotal} sets</div><div class="t2">${complete?"Session complete. Nice work.":"Tap each set when it is done. Slot A, then B, then C."}</div><div class="bar"><i style="width:${R.gym}%"></i></div></div>${ring(R.gym,"var(--r3)",64,"")}</div>
+  <div class="gymsum"><div><div class="t1">${R.gymDone} of ${R.gymTotal} sets</div><div class="t2">${complete?"Session complete. Nice work.":"Tap each set when it is done. Slot A, then B, then C."}</div><div class="gymsave" id="gymsave"></div><div class="bar"><i style="width:${R.gym}%"></i></div></div>${ring(R.gym,"var(--r3)",64,"")}</div>
   <div class="slots">${P.gym.slots.map(s=>{const sx=ex.filter(e=>e.slot===s.s);const full=sx.every(e=>(gs[e.id]||0)>=e.sets);return `<section class="slotcol ${full?"full":""}"><div class="sl"><b>SLOT ${s.s}</b><span>${sx.length>1?"superset · rest 90 s":"single"}</span></div>${sx.map(exCard).join("")}</section>`}).join("")}${P.gym.extras&&P.gym.extras.length?`<section class="slotcol extra"><div class="sl"><b>INDIVIDUAL</b><span>only for you</span></div>${ex.filter(e=>e.slot==="X").map(exCard).join("")}</section>`:""}</div>
   <div class="rest" id="rest">${ring(0,"var(--fg)",50,"")}<div><div class="r1" id="rest-t">Rest timer · 90 s</div><div class="r2">Tap after a set. Counts down and buzzes.</div></div><button class="go" id="rest-go">Start</button></div>
   <button class="btn ${complete?"ghost":"dark"}" id="gymbtn" ${complete?"disabled":""}>${complete?"Session complete ✓":"Mark all done"}</button></div>`;
@@ -1545,6 +1570,7 @@ function renderToday(){
   el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{const t=document.getElementById(b.dataset.go);if(t)t.scrollIntoView({behavior:"smooth",block:"start"})});
   const ab=document.getElementById("ackbtn");ab.onclick=()=>{const s=pstate();s.ack[TK]=!s.ack[TK];psave(s);enqueue("ack","",s.ack[TK]?1:0);renderToday();if(s.ack[TK])toast("Staff can see you read it.")};
   el.querySelectorAll("[data-mob]").forEach(b=>b.onclick=()=>{const s=pstate();s.mob[TK]=s.mob[TK]||{};s.mob[TK][b.dataset.mob]=!s.mob[TK][b.dataset.mob];psave(s);enqueue("mob",b.dataset.mob,s.mob[TK][b.dataset.mob]?1:0);const before=R.closed;renderToday();const after=ringsOf();if(after.sess>=100&&!before)toast("Session ring closed.");if(after.closed&&!before)celebrate()});
+  gymSaveLabel();
   el.querySelectorAll(".sets button").forEach(b=>b.onclick=ev=>{ev.preventDefault();const id=b.closest(".sets").dataset.ex,k=+b.dataset.k;const s=pstate();s.gym[TK]=s.gym[TK]||{};s.gym[TK][id]=(s.gym[TK][id]===k)?k-1:k;psave(s);enqueue("gym",id,s.gym[TK][id]);const e=ex.find(x=>x.id===id);if(s.gym[TK][id]>=e.sets)toast(e.n+" done");const before=R.closed;renderToday();const after=ringsOf();if(after.gym>=100&&!before){if(after.closed)celebrate();else{confetti();toast("Gym ring closed.")}}});
   const gb=document.getElementById("gymbtn");if(gb&&!complete)gb.onclick=()=>{const s=pstate();s.gym[TK]={};ex.forEach(e=>s.gym[TK][e.id]=e.sets);psave(s);ex.forEach(e=>enqueue("gym",e.id,e.sets));const before=R.closed;renderToday();if(ringsOf().closed&&!before)celebrate();else{confetti();toast("Great work. Session logged.")}};
   // rest timer
