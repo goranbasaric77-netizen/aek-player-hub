@@ -388,6 +388,11 @@ input[type=range]{width:100%;accent-color:var(--accent);height:34px}
 .dayc.match .d,.dayc.match .s{color:color-mix(in srgb,var(--bg) 70%,transparent)}
 .dayc.match .d b{color:var(--accent)}
 .dayc.today{border-color:var(--accent)}
+/* 19.12.2026: individual sessions in the break (29-31 Dec), tap the day to see the whole session */
+.dayc.indiv{cursor:pointer;background:color-mix(in srgb,var(--accent) 22%,var(--surface2))}.dayc.indiv .pill{background:var(--accent);color:#111;border-color:var(--accent)}
+.dayc.indiv .s::after{content:" · tap to open";font-weight:700;color:var(--fg)}
+.indsheet .sh{max-height:86vh;overflow:auto}.indsheet .ih{font:800 26px var(--display);line-height:1.05;margin:4px 0 4px}.indsheet .il{display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.indsheet .il .n{flex:1;font-weight:800;font-size:15px}.indsheet .il .n small{display:block;font-weight:500;color:var(--muted);font-size:13px;line-height:1.35;margin-top:3px}.indsheet .il .dd{font:800 15px var(--display);white-space:nowrap}
 .dayc.off{opacity:.7}
 .dayc .tri{width:34px;height:34px;position:absolute;right:8px;top:8px}
 .dayc .tri .tk,.dayc .tri .pv{stroke-width:12}
@@ -1005,7 +1010,7 @@ function ringsOf(pl,stOv){pl=pl||P;
     if(LIVE?!!pl.result:(demoAfter&&pl.result)){const t=pl.pitch,r=pl.result;const raw=[t.td?r.td/t.td:1,t.hsr?r.hsr/t.hsr:1,t.spr?r.spr/t.spr:1];const ps=raw.map(x=>Math.min(1,x/0.9));sess=Math.round(ps.reduce((a,b)=>a+b,0)/3*100);const hit=raw.filter(x=>x>=0.9).length;sessLabel=hit+"/3";sessSub=hit===3?"All targets hit":hit+" of 3 targets hit"}
     else{sess=0;sessLabel="0/3";sessSub=(pl.extra&&pl.extra.match_day)?"GPS result arrives after the match":"GPS result arrives after training"}
   }else{
-    const m=st.mob[TK]||{};if(!pl.mobility||!pl.mobility.length){sess=100;sessLabel="—";sessSub="No session planned today"}else{const n=pl.mobility.length,d=pl.mobility.filter((x,i)=>m[i]).length;sess=Math.round(d/n*100);sessLabel=d+"/"+n;sessSub=d===n?"Activation and mobility done":"Tick off activation and mobility"}
+    const m=st.mob[TK]||{};if(!pl.mobility||!pl.mobility.length){sess=100;sessLabel="—";sessSub="No session planned today"}else{const n=pl.mobility.length,d=pl.mobility.filter((x,i)=>m[i]).length;sess=Math.round(d/n*100);sessLabel=d+"/"+n;const ind=LIVE&&pl.extra&&pl.extra.indiv;sessSub=d===n?(ind?"Individual session done":"Activation and mobility done"):(ind?"Tick off each block of the session":"Tick off activation and mobility")}
   }
   const ex=allExercises(pl);const gs=st.gym[TK]||{};const total=ex.reduce((a,e)=>a+e.sets,0),done=ex.reduce((a,e)=>a+Math.min(e.sets,gs[e.id]||0),0);
   const gym=total?Math.round(done/total*100):100;
@@ -1203,9 +1208,10 @@ function matchEndMin(p){const x=(p&&p.extra)||{};if(!x.match_day||x.gym_only)ret
 function rpeCard(nm,sessT){
   if(!P)return "";const staff=!!document.body.dataset.staff; /* 14.11: staff sees the card as a preview, nothing is saved */
   const isMatch=/match/i.test((P.dayType||"")+" "+(P.modeLabel||""))&&!/day off/i.test(P.modeLabel||"");
-  if(!P.pitch&&!isMatch)return "";
+  const ind=LIVE&&P.extra&&P.extra.indiv;
+  if(!P.pitch&&!isMatch&&!ind)return "";
   const mEnd=LIVE?matchEndMin(P):null;
-  const over=LIVE?(!!P.result||(mEnd!=null?nm>=mEnd:nm>=toMin(sessT)+75)):(demoAfter||nm>=toMin(sessT)+75);
+  const over=ind?(ringsOf().sess>=100||nm>=18*60):LIVE?(!!P.result||(mEnd!=null?nm>=mEnd:nm>=toMin(sessT)+75)):(demoAfter||nm>=toMin(sessT)+75);
   const r=rpeToday();
   if(!over&&(!r||mEnd!=null))return "";      /* match day: an effort sent before the match is not shown either */
   if(r&&!rpeEditing){const hist=P.rpeHist||[];const avg=hist.length>=3?(hist.reduce((a,b)=>a+b,0)/hist.length).toFixed(1):null;
@@ -1513,7 +1519,7 @@ function renderToday(){
   let h=(rpeDue?rpeH:"")+`<div class="card hero"><div class="row"><div><div class="eyebrow">${P.dayType}</div><div class="big">${P.modeLabel}</div><div class="sub">${P.sub}</div></div>${triple(R.vals,132,`<span data-count="${R.score}">0</span><small>day score</small>`)}</div>
   <div class="goals">
     <button class="goal ${R.ci>=100?"done":""}" style="--c:var(--r1)" data-v="checkin"><span class="dot"></span><span class="t">Morning check-in<small>${c?"Sent at "+c.at+" · "+readyWord(rNow)+" "+rNow:"60 seconds · tells the staff how you feel"}</small></span><span class="p">${c?"✓":"0"}<small>${c?"":"/1"}</small></span><span class="chev">›</span></button>
-    <button class="goal ${R.sess>=100?"done":""}" style="--c:var(--r2)" data-go="s2"><span class="dot"></span><span class="t">${P.pitch?"Pitch targets":(P.mobility&&P.mobility.length?"Activation + mobility":"Rest day")}<small>${R.sessSub}</small></span><span class="p">${R.sessLabel}</span><span class="chev">›</span></button>
+    <button class="goal ${R.sess>=100?"done":""}" style="--c:var(--r2)" data-go="s2"><span class="dot"></span><span class="t">${P.pitch?"Pitch targets":(P.mobility&&P.mobility.length?(LIVE&&P.extra&&P.extra.indiv?"Individual session":"Activation + mobility"):"Rest day")}<small>${R.sessSub}</small></span><span class="p">${R.sessLabel}</span><span class="chev">›</span></button>
     <button class="goal ${R.gym>=100?"done":""}" style="--c:var(--r3)" data-go="s3"><span class="dot"></span><span class="t">Gym session<small>${R.gymTotal?(R.gym>=100?"Session complete":P.gym.title):"No gym planned today"}</small></span><span class="p">${R.gymTotal?R.gymDone:"—"}<small>${R.gymTotal?"/"+R.gymTotal+" sets":""}</small></span><span class="chev">›</span></button>
   </div>
   <div class="perfect ${R.closed?"yes":""}"><div><b>${R.closed?"Perfect day ✓":"Close all three rings"}</b><br><span>${R.closed?"All three rings closed. Streak: "+streak()+" day"+(streak()===1?"":"s")+".":"Check-in, session, gym. Three rings closed = a perfect day."}</span></div><span class="pic">${ic(R.closed?"trophy":"target",28)}</span></div></div>`;
@@ -1539,7 +1545,8 @@ function renderToday(){
   h+=`<div class="steps">`;
   const GO=!!(P.extra&&P.extra.gym_only)&&!P.pitch;   /* 24.11.2026: dan samo teretana */
   // step 1 activation
-  if(GO&&!(LIVE&&P.activation.time))h+=`<div class="card step ${stCls(0)}"><div class="stepnum">1</div><div class="shead"><div class="time">—<small>warm-up</small></div><div><div class="eyebrow">Step 1 · in the gym</div><h2>Warm-up</h2></div></div><div class="muted small" style="margin-top:6px">Part of your gym session today.</div></div>`;
+  if(LIVE&&P.extra&&P.extra.indiv){}      /* 19.12.2026: individual session on his own, no team activation */
+  else if(GO&&!(LIVE&&P.activation.time))h+=`<div class="card step ${stCls(0)}"><div class="stepnum">1</div><div class="shead"><div class="time">—<small>warm-up</small></div><div><div class="eyebrow">Step 1 · in the gym</div><h2>Warm-up</h2></div></div><div class="muted small" style="margin-top:6px">Part of your gym session today.</div></div>`;
   else h+=`<div class="card step ${stCls(0)}"><div class="stepnum">1</div><div class="shead"><div class="time">${P.activation.time}<small>${cur===0?"now":cur>0?"done":"start"}</small></div><div><div class="eyebrow">Step 1 · 30 min</div><h2>Activation</h2></div></div><div style="font-weight:700;font-size:15.5px">${P.activation.group}</div>${P.activation.indiv.length?`<div class="eyebrow" style="margin-top:10px">Your individual part</div><div class="chips">${P.activation.indiv.map(i=>`<span class="chip y">${i}</span>`).join("")}</div>`:`<div class="muted small" style="margin-top:6px">No individual extras today.</div>`}</div>`;
   // step 2 pitch or mobility
   if(P.pitch){const t=P.pitch,r=P.ref,res=LIVE?(P.result||null):(demoAfter?P.result:null);
@@ -1552,8 +1559,8 @@ function renderToday(){
   else if(!P.mobility||!P.mobility.length){
     /* 09.11.2026: day off / no session planned (no pitch, no mobility list) must not crash Today */
     h+=`<div class="card step ${stCls(1)}" id="s2"><div class="stepnum">2</div><div class="shead"><div class="time">—<small>rest</small></div><div><div class="eyebrow">Step 2 · no session today</div><h2>${GO?"No pitch today":/day off/i.test((P.dayType||"")+" "+(P.modeLabel||""))?"Day off":"Nothing planned on the pitch"}</h2></div><span class="pill g">${GO?"Gym only":"Rest"}</span></div><div style="font-weight:700;font-size:15.5px">${GO?"Today is a gym day. Your morning check-in still counts.":"Sleep, food, a walk. Your morning check-in still counts."}</div><div class="muted small" style="margin-top:8px">${P.lastMin?`You played ${P.lastMin} minutes in the last match. `:""}Top speed: last exposure ${P.speedDays} day${P.speedDays===1?"":"s"} ago.</div></div>`}
-  else{const m=st.mob[TK]||{};
-    h+=`<div class="card step ${stCls(1)}" id="s2"><div class="stepnum">2</div><div class="shead"><div class="time">${sessT}<small>${cur===1?"now":cur>1?"done":"start"}</small></div><div><div class="eyebrow">Step 2 · no pitch today</div><h2>Mobility and flush</h2></div><span class="pill ${R.sess>=100?"g":""}">${R.sessLabel}</span></div><div class="check">${P.mobility.map((x,i)=>`<button data-mob="${i}" class="${m[i]?"on":""}"><span class="bx">${m[i]?"✓":""}</span><span class="t">${x.n}<small>${x.note}</small></span><span class="d">${x.d}</span></button>`).join("")}</div><div class="muted small" style="margin-top:10px">You played ${P.lastMin} minutes yesterday. Next pitch session is Tuesday. Top speed is covered: last exposure ${P.speedDays} day${P.speedDays===1?"":"s"} ago.</div></div>`}
+  else{const m=st.mob[TK]||{};const IND=LIVE&&P.extra&&P.extra.indiv;
+    h+=`<div class="card step ${stCls(1)}" id="s2"><div class="stepnum">2</div><div class="shead"><div class="time">${IND?"—":sessT}<small>${IND?"own time":cur===1?"now":cur>1?"done":"start"}</small></div><div><div class="eyebrow">Step 2 · ${IND?"individual session":"no pitch today"}</div><h2>${IND?IND.title:"Mobility and flush"}</h2></div><span class="pill ${R.sess>=100?"g":""}">${R.sessLabel}</span></div><div class="check">${P.mobility.map((x,i)=>`<button data-mob="${i}" class="${m[i]?"on":""}"><span class="bx">${m[i]?"✓":""}</span><span class="t">${x.n}<small>${x.note}</small></span><span class="d">${x.d}</span></button>`).join("")}</div>${IND?`<div class="muted small" style="margin-top:10px">${P.sub||""}</div>`:`<div class="muted small" style="margin-top:10px">You played ${P.lastMin} minutes yesterday. Next pitch session is Tuesday. Top speed is covered: last exposure ${P.speedDays} day${P.speedDays===1?"":"s"} ago.</div>`}</div>`}
   // step 3 gym
   const exCard=(e)=>{const done=gs[e.id]||0;return `<div class="exc ${done>=e.sets?"done":""}"><div class="nm2">${e.n}<small>${e.note}</small></div><div class="dose">${e.d}<small>sets × reps</small></div><div class="sets" data-ex="${e.id}">${Array.from({length:e.sets},(_,k)=>`<button data-k="${k+1}" class="${k<done?"on":""}" aria-label="set ${k+1}">${k<done?"✓":k+1}</button>`).join("")}<span class="lbl">${done}/${e.sets}<small>sets</small></span></div></div>`};
   const complete=R.gym>=100;
@@ -1734,12 +1741,19 @@ function renderProgressLive(el,R){const c=R.c;const rNow=c?readinessOf(c):null;
   animateRings(el)}
 
 /* ---------- WEEK ---------- */
+/* 19.12.2026 (Goran): individual session of a break day, opened from Week. Same blocks as Today on that day. */
+function openIndiv(d){if(!d||!Array.isArray(d.items))return;
+  let sh=document.getElementById("indsheet");if(!sh){sh=document.createElement("div");sh.id="indsheet";sh.className="sp2sheet indsheet";sh.innerHTML=`<div class="sh"></div>`;document.body.appendChild(sh);sh.onclick=e=>{if(e.target===sh)sh.classList.remove("on")}}
+  const dt=dayDate(d.date).toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"});
+  sh.querySelector(".sh").innerHTML=`<div class="eyebrow">${dt} · individual session</div><div class="ih">${d.title||"Individual session"}</div><div class="muted small" style="margin-bottom:8px">${d.s||""}. On your own, no GPS. On the day, tick each block in Today.</div>${d.items.map(x=>`<div class="il"><div class="n">${x.n}<small>${x.note||""}</small></div><div class="dd">${x.d||""}</div></div>`).join("")}<button class="cls">Close</button>`;
+  sh.querySelector(".cls").onclick=()=>sh.classList.remove("on");sh.classList.add("on")}
 function renderWeek(){
   const R=ringsOf();
   if(LIVE){const X=P.extra||{};const W=Array.isArray(X.week)?X.week:[];const el=document.getElementById("v-week");
     if(!W.length){el.innerHTML=`<div class="card"><div class="head"><div><div class="eyebrow">Week</div><h2>${TODAY.toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"})}</h2></div><span class="pill y">${P.dayType||"today"}</span></div><div class="muted" style="line-height:1.5">Your week appears here once the staff publishes the plan.</div></div>`;return}
     const lab=(X.week_label||"Week").split(" · ");const hist={};(P.liveHist||[]).forEach(x=>hist[x.n]=x.v);
-    el.innerHTML=`<div class="card"><div class="head"><div><div class="eyebrow">${lab[0]||"Week"}</div><h2>${lab[1]||""}</h2></div><span class="pill y">${lab[2]||""}</span></div><div class="days">${W.map(d=>{const today=d.date===TK;const past=d.date<TK;const v=today?R.vals:(past&&hist[+d.n]?hist[+d.n]:null);return `<div class="dayc ${d.cls} ${today?"today":""}">${v?triple(v,34,""):""}<div class="d">${d.d}<b>${d.n}</b></div><span class="pill ${d.cls==="match"?"y":""}">${d.pill}</span><div class="t">${d.t}</div><div class="s">${d.s}</div></div>`}).join("")}</div><div class="muted small" style="margin-top:10px">Times come from the weekly plan. A day marked morning or afternoon gets its exact time when the staff confirms it. Rings on past days are your own.</div></div>`;animateRings(el);return}
+    el.innerHTML=`<div class="card"><div class="head"><div><div class="eyebrow">${lab[0]||"Week"}</div><h2>${lab[1]||""}</h2></div><span class="pill y">${lab[2]||""}</span></div><div class="days">${W.map(d=>{const today=d.date===TK;const past=d.date<TK;const v=today?R.vals:(past&&hist[+d.n]?hist[+d.n]:null);return `<div class="dayc ${d.cls} ${today?"today":""}" ${Array.isArray(d.items)&&d.items.length?`data-ind="${d.date}"`:""}>${v?triple(v,34,""):""}<div class="d">${d.d}<b>${d.n}</b></div><span class="pill ${d.cls==="match"?"y":""}">${d.pill}</span><div class="t">${d.t}</div><div class="s">${d.s}</div></div>`}).join("")}</div><div class="muted small" style="margin-top:10px">Times come from the weekly plan. A day marked morning or afternoon gets its exact time when the staff confirms it. Rings on past days are your own.</div></div>`;animateRings(el);
+    el.querySelectorAll("[data-ind]").forEach(b=>b.onclick=()=>openIndiv(W.find(x=>x.date===b.dataset.ind)));return}
   const h=`<div class="card"><div class="head"><div><div class="eyebrow">Week 18</div><h2>02 to 08 November</h2></div><span class="pill y">2 matches · 5 days</span></div><div class="days">${WEEK.map(d=>{const today=+d.n===TODAY.getDate();return `<div class="dayc ${d.cls} ${today?"today":""}">${today?triple(R.vals,34,""):""}<div class="d">${d.d}<b>${d.n}</b></div><span class="pill ${d.cls==="match"?"y":""}">${d.pill}</span><div class="t">${d.t}</div><div class="s">${d.s}</div></div>`}).join("")}</div></div>
   <div class="card c6"><div class="head"><div><div class="eyebrow">This week</div><h2>Two games in five days</h2></div></div><div class="muted" style="line-height:1.5">Sleep, food and the morning check-in matter more this week than any single gym session. If you play Wednesday, Thursday is full recovery and Friday brings one speed exposure before Sunday.</div></div>
   <div class="card c6"><div class="head"><div><div class="eyebrow">How your week is built</div><h2>Your pattern</h2></div></div><div class="chips"><span class="chip y">MD+1 · recover or compensate</span><span class="chip">MD-2 · speed and power</span><span class="chip">MD-1 · short and sharp</span><span class="chip">MATCH · everything</span></div><div class="muted" style="font-size:13.5px;margin-top:12px">Your pitch targets each day are a share of your own match numbers, so the plan is yours, not the team average. On a match day the gym ring is not planned, so check-in plus the match close the day.</div></div>`;
