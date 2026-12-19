@@ -392,7 +392,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:34px}
 .dayc.indiv{cursor:pointer;background:color-mix(in srgb,var(--accent) 22%,var(--surface2))}.dayc.indiv .pill{background:var(--accent);color:#111;border-color:var(--accent)}
 .dayc.indiv .s::after{content:" · tap to open";font-weight:700;color:var(--fg)}
 .indsheet .sh{max-height:86vh;overflow:auto}.indsheet .ih{font:800 26px var(--display);line-height:1.05;margin:4px 0 4px}.indsheet .il{display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
-.indsheet .il .n{flex:1;font-weight:800;font-size:15px}.indsheet .il .n small{display:block;font-weight:500;color:var(--muted);font-size:13px;line-height:1.35;margin-top:3px}.indsheet .il .dd{font:800 15px var(--display);white-space:nowrap}
+.indsheet .il .n{flex:1;font-weight:800;font-size:15px}.indsheet .il .n small{display:block;font-weight:500;color:var(--muted);font-size:13px;line-height:1.35;margin-top:3px}.indsheet .il .dd{font:800 17px var(--display);white-space:nowrap;color:var(--accent)}.indsheet .il{align-items:center;padding:9px 0}
+.indsheet .isec{font:800 11px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+.indsheet .tg{width:24px;height:24px;border-radius:7px;background:var(--surface2);display:grid;place-items:center;font:800 12px var(--display);flex:none}
 .dayc.off{opacity:.7}
 .dayc .tri{width:34px;height:34px;position:absolute;right:8px;top:8px}
 .dayc .tri .tk,.dayc .tri .pv{stroke-width:12}
@@ -1508,7 +1510,7 @@ function progDays(R){if(P.liveHist){const WI=weekInfo();const fut=[];for(let i=W
 /* ---------- TODAY ---------- */
 function renderToday(){
   const R=ringsOf(); const st=pstate(); const c=R.c; const gs=st.gym[TK]||{}; const ex=allExercises();
-  const sessT=sessTimeOf(P);const gymT=P.pitch?minusM(sessT,-75):sessT;const actT=(LIVE&&P.activation.time)?P.activation.time:minusM(sessT,30);
+  const sessT=sessTimeOf(P);const gymT=(LIVE&&P.extra&&P.extra.indiv)?"":P.pitch?minusM(sessT,-75):sessT;const actT=(LIVE&&P.activation.time)?P.activation.time:minusM(sessT,30);
   const nm=demoAfter?800:nowMinutes(); const times=[toMin(actT),toMin(sessT),toMin(gymT)];
   let cur=times.findIndex((m,i)=>nm>=m&&(i===times.length-1||nm<times[i+1])); if(nm<times[0])cur=-1;
   const stCls=i=>i===cur?"now":i<cur?"past":"";
@@ -1745,7 +1747,12 @@ function renderProgressLive(el,R){const c=R.c;const rNow=c?readinessOf(c):null;
 function openIndiv(d){if(!d||!Array.isArray(d.items))return;
   let sh=document.getElementById("indsheet");if(!sh){sh=document.createElement("div");sh.id="indsheet";sh.className="sp2sheet indsheet";sh.innerHTML=`<div class="sh"></div>`;document.body.appendChild(sh);sh.onclick=e=>{if(e.target===sh)sh.classList.remove("on")}}
   const dt=dayDate(d.date).toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"});
-  sh.querySelector(".sh").innerHTML=`<div class="eyebrow">${dt} · individual session</div><div class="ih">${d.title||"Individual session"}</div><div class="muted small" style="margin-bottom:8px">${d.s||""}. On your own, no GPS. On the day, tick each block in Today.</div>${d.items.map(x=>`<div class="il"><div class="n">${x.n}<small>${x.note||""}</small></div><div class="dd">${x.d||""}</div></div>`).join("")}<button class="cls">Close</button>`;
+  const row=(n,note,d,tag)=>`<div class="il">${tag?`<span class="tg">${tag}</span>`:""}<div class="n">${n}${note?`<small>${note}</small>`:""}</div><div class="dd">${d||""}</div></div>`;
+  const G=d.gym&&Array.isArray(d.gym.slots)?d.gym:null;
+  sh.querySelector(".sh").innerHTML=`<div class="eyebrow">${dt}</div><div class="ih">${d.title||"Individual session"}</div><div class="muted small">${d.s||""} · on your own, no GPS</div>
+    <div class="isec">Pitch / running</div>${d.items.map(x=>row(x.n,x.note,x.d)).join("")}
+    ${G?`<div class="isec">Gym · ${G.title||""}</div>${G.slots.map(s=>s.ex.map(e=>row(e.n,e.note,e.d,s.s)).join("")).join("")}`:""}
+    <div class="muted small" style="margin-top:10px">On the day, tick it off in Today.</div><button class="cls">Close</button>`;
   sh.querySelector(".cls").onclick=()=>sh.classList.remove("on");sh.classList.add("on")}
 function renderWeek(){
   const R=ringsOf();
