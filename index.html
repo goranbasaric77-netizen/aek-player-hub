@@ -1437,7 +1437,10 @@ async function syncToday(){if(!LIVE||!P||P.id==="__staff")return;const id=P.id;l
   else{P.noPlan=true;P.planWait=true}
   renderAll();
   try{j=await api("today",{token:tokenOf(id),date:TK});if(j.ok)save("today:"+id,j);else if(j.error==="auth"){save("tok:"+id,null);toast("Session expired. Please log in again.");return}}
-  catch(e){j=load("today:"+id,null);if(!j){toast("No connection. Your plan will load when you are online.")}}
+  catch(e){j=load("today:"+id,null);
+    /* 23.12.2026: the saved answer counts only for its own day; an older one put yesterday's check-in and sets into today */
+    if(j&&j.date!==TK){if(P.id===id){P.indiv=j.indiv||null;renderAll()}j=null}
+    if(!j){toast("No connection. Your plan will load when you are online.")}}
   if(!j||!j.ok||P.id!==id)return;
   P.planWait=false;if(j.plan)applyPlan(P,j.plan);else P.noPlan=true;
   P.result=j.result||null;P.teamPulse=j.team||null;P.indiv=j.indiv||null;
