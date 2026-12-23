@@ -392,7 +392,10 @@ input[type=range]{width:100%;accent-color:var(--accent);height:34px}
 .dayc.indiv{cursor:pointer;background:color-mix(in srgb,var(--accent) 22%,var(--surface2))}.dayc.indiv .pill{background:var(--accent);color:#111;border-color:var(--accent)}
 .dayc.indiv .s::after{content:" · tap to open";font-weight:700;color:var(--fg)}
 .indsheet .sh{max-height:86vh;overflow:auto}.indsheet .ih{font:800 26px var(--display);line-height:1.05;margin:4px 0 4px}.indsheet .il{display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
-.indsheet .il .n{flex:1;font-weight:800;font-size:15px}.indsheet .il .n small{display:block;font-weight:500;color:var(--muted);font-size:13px;line-height:1.35;margin-top:3px}.indsheet .il .dd{font:800 17px var(--display);white-space:nowrap;color:var(--accent)}.indsheet .il{align-items:center;padding:9px 0}
+.indsheet .il .n{flex:1;font-weight:800;font-size:15px}.indsheet .il .n small{display:block;font-weight:500;color:var(--muted);font-size:13px;line-height:1.35;margin-top:3px}.indsheet .il .dd{font:800 17px var(--display);white-space:nowrap;color:var(--fg)}.indsheet .il{align-items:center;padding:9px 0}
+/* 23.12.2026: the player ticks the session in the sheet itself */
+.indsheet .check button[disabled]{cursor:default}.indsheet .irpe{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin-top:6px}.indsheet .irpe button{height:40px;border:2px solid transparent;border-radius:9px;background:var(--surface2);color:var(--fg);font:800 17px var(--display);padding:0}
+.indsheet .iall{width:100%;margin-top:14px;border:0;border-radius:14px;padding:13px;font:800 18px var(--display);background:var(--accent);color:var(--accent-ink)}.indsheet .isav{margin-top:10px;min-height:18px}
 .indsheet .isec{font:800 11px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
 .indsheet .tg{width:24px;height:24px;border-radius:7px;background:var(--surface2);display:grid;place-items:center;font:800 12px var(--display);flex:none}
 .dayc.off{opacity:.7}
@@ -1313,11 +1316,13 @@ let netOK=null;
 function syncDot(ok){netOK=ok;gymSaveLabel();const d=document.getElementById("sync");if(!d)return;const q=queue().length;d.className="sync "+(ok===false?"off":q?"pending":"ok");d.title=ok===false?"No connection, changes are saved on this phone and sent later":q?q+" change(s) waiting to send":"Connected, everything sent"}
 function queue(){return load("queue",[])}
 /* 12.12.2026: the gym card says whether the ticked sets reached the staff ("Saved") or are still on this phone only. */
-function gymSaveLabel(){const el=document.getElementById("gymsave");if(!el||!P)return;const st=pstate();const any=Object.values(st.gym[TK]||{}).some(v=>v>0);
+function indSaveLabel(){const e=document.querySelector(".indsheet.on .isav");if(!e||!P)return;if(e.dataset.ok==null)e.dataset.ok=e.textContent;
+  e.textContent=netOK===false&&queue().some(x=>x.player===P.id)?"Not sent yet: no connection. Saved on this phone, sent when you are online.":e.dataset.ok}
+function gymSaveLabel(){indSaveLabel();const el=document.getElementById("gymsave");if(!el||!P)return;const st=pstate();const any=Object.values(st.gym[TK]||{}).some(v=>v>0);
   const wait=queue().some(e=>e.player===P.id&&e.date===TK&&e.type==="gym");
   el.className="gymsave "+(!any?"":wait?"wait":"ok");
   el.textContent=!any||!LIVE?"":wait?(netOK===false?"Not sent yet: no connection. Saved on this phone, sent when you are online.":"Sending…"):"✓ Saved. Staff can see your sets."}
-function enqueue(type,key,value){if(!LIVE||!P||document.body.dataset.staff)return; /* 05.11.2026: staff samo gleda, ne beleži događaje igrača */const q=queue();q.push({ts:Date.now(),date:TK,player:P.id,type,key:key==null?"":String(key),value:value==null?"":value});save("queue",q);syncDot(netOK);flushSoon()}
+function enqueue(type,key,value,date){if(!LIVE||!P||document.body.dataset.staff)return; /* 05.11.2026: staff samo gleda, ne beleži događaje igrača */const q=queue();q.push({ts:Date.now(),date:date||TK,player:P.id,type,key:key==null?"":String(key),value:value==null?"":value});save("queue",q);syncDot(netOK);flushSoon()}
 let flushT=null;function flushSoon(){clearTimeout(flushT);flushT=setTimeout(flush,900)}
 let flushing=false;
 async function flush(){if(!LIVE||flushing)return;const q=queue();if(!q.length){syncDot(netOK);return}flushing=true;let again=false;
@@ -1406,19 +1411,37 @@ function mergeServer(srv){if(!P||!srv)return;const s=pstate();const pend=new Set
   if(Object.keys(m).length)s.mob[TK]=m;
   if(srv.ack&&!pend.has("ack|"))s.ack[TK]=true;
   psave(s)}
+/* 23.12.2026 (Goran): individual sessions of the break, ticked by the player from the day of the session on, also when that
+   day has no published plan or he does it a day later. Same marks as on Today (mob, gym, rpe), under the session's date. */
+function indivOf(p){const x=(p||P)&&(p||P).extra;const own=(x&&Array.isArray(x.week)?x.week:[]).filter(d=>d.cls==="indiv"&&Array.isArray(d.items));const by={};own.forEach(d=>by[d.date]=d);((p||P).indiv||[]).forEach(d=>by[d.date]=by[d.date]||d);return Object.values(by).sort((a,b)=>a.date<b.date?-1:1)}
+function indivEx(d){const S=d.gym&&Array.isArray(d.gym.slots)?d.gym.slots:[];return S.flatMap(s=>s.ex.map((e,i)=>({...e,id:s.s+i,slot:s.s,sets:parseInt(e.d)||1})))}
+function indivDone(d,st){st=st||pstate();const m=(st.mob||{})[d.date]||{},g=(st.gym||{})[d.date]||{},ex=indivEx(d);const n=d.items.length+ex.length,k=d.items.filter((x,i)=>m[i]).length+ex.filter(e=>(g[e.id]||0)>=e.sets).length;return {n,k,all:k>=n,any:k>0||ex.some(e=>g[e.id]>0)}}
+function mergeIndiv(L){if(!P||!Array.isArray(L))return;const s=pstate();s.rpe=s.rpe||{};const Q=queue();
+  L.forEach(d=>{const D=d.date,srv=d.state||{};if(D===TK)return;              /* today comes with mergeServer */
+    const pend=new Set(Q.filter(e=>e.player===P.id&&e.date===D).map(e=>e.type+"|"+e.key));
+    [["mob",v=>!!Number(v),v=>v?1:0],["gym",v=>Number(v)||0,v=>v]].forEach(([t,rd,wr])=>{const a=srv[t]||{},b=Object.assign({},s[t][D]||{});
+      Object.keys(a).forEach(k=>{if(!pend.has(t+"|"+k))b[k]=rd(a[k])});
+      Object.keys(b).forEach(k=>{if(!(k in a)&&!pend.has(t+"|"+k)&&b[k])enqueue(t,k,wr(b[k]),D)});
+      if(Object.keys(b).length)s[t][D]=b});
+    if(srv.rpe&&srv.rpe.v&&!pend.has("rpe|"))s.rpe[D]=srv.rpe;else if(!srv.rpe&&s.rpe[D]&&!pend.has("rpe|"))enqueue("rpe","",s.rpe[D],D)});
+  psave(s)}
+function indivCard(L,title){const f=k=>{const x=dayDate(k);return x.getDate()+" "+x.toLocaleDateString("en-GB",{month:"long"})};
+  return `<div class="card"><div class="head"><div><div class="eyebrow">${title}</div><h2>Individual sessions · ${f(L[0].date)}${L.length>1?" to "+f(L[L.length-1].date):""}</h2></div><span class="pill y">${L.length} session${L.length>1?"s":""}</span></div><div class="days" style="grid-template-columns:repeat(${L.length},minmax(0,1fr));max-width:${L.length*150}px">${L.map(indivTile).join("")}</div><div class="muted small" style="margin-top:10px">Tap a day to see the whole session. When you have done it, tick it off there.</div></div>`}
+function indivTile(d){const r=indivDone(d);return `<div class="dayc ${d.cls} ${d.date===TK?"today":""} ${r.all?"done":""}" data-ind="${d.date}"><div class="d">${d.d}<b>${d.n}</b></div><span class="pill">${r.all?"DONE ✓":r.any?r.k+"/"+r.n+" DONE":d.pill}</span><div class="t">${d.t}</div><div class="s">${d.s}</div></div>`}
+function hookIndiv(el){el.querySelectorAll("[data-ind]").forEach(b=>b.onclick=()=>openIndiv(indivOf().find(x=>x.date===b.dataset.ind)))}
 async function syncToday(){if(!LIVE||!P||P.id==="__staff")return;const id=P.id;let j=null;
   /* 03.12.2026 (Goran): until the server answers, show the plan saved for TODAY on this phone, or "Loading your plan";
      never the sketch content (a player saw "You played 81 minutes yesterday" for a few seconds without having played). */
   const c0=load("today:"+id,null);
-  if(c0&&c0.ok&&c0.date===TK){P.planWait=false;if(c0.plan)applyPlan(P,c0.plan);else P.noPlan=true;P.result=c0.result||null}
+  if(c0&&c0.ok&&c0.date===TK){P.planWait=false;if(c0.plan)applyPlan(P,c0.plan);else P.noPlan=true;P.result=c0.result||null;P.indiv=c0.indiv||null}
   else{P.noPlan=true;P.planWait=true}
   renderAll();
   try{j=await api("today",{token:tokenOf(id),date:TK});if(j.ok)save("today:"+id,j);else if(j.error==="auth"){save("tok:"+id,null);toast("Session expired. Please log in again.");return}}
   catch(e){j=load("today:"+id,null);if(!j){toast("No connection. Your plan will load when you are online.")}}
   if(!j||!j.ok||P.id!==id)return;
   P.planWait=false;if(j.plan)applyPlan(P,j.plan);else P.noPlan=true;
-  P.result=j.result||null;P.teamPulse=j.team||null;
-  if(j.state)mergeServer(j.state);
+  P.result=j.result||null;P.teamPulse=j.team||null;P.indiv=j.indiv||null;
+  if(j.state)mergeServer(j.state);if(j.indiv)mergeIndiv(j.indiv);
   renderAll();flush();loadHistory(P,false)}
 let TEAMDATA=null;
 async function loadTeam(){const tok=tokenOf("__staff");let j=null;
@@ -1429,11 +1452,11 @@ function liveRows(){const rows=(TEAMDATA&&TEAMDATA.rows)||[];const byId={};rows.
   return PLAYERS.map((p,i)=>{const r=byId[p.id];if(r&&r.plan)applyPlan(p,r.plan);else if(r)p.noPlan=true;p.result=r&&r.result||null;
     const stObj=stateFromServer(r&&r.state);const R=ringsOf(p,stObj);const st=r&&r.state||{};const c=st.checkin||null;
     return {p,i,opened:!!(st.opened||c),ci:!!c,ready:c?readinessOf(c):null,at:c?c.at:null,ack:!!st.ack,vals:R.vals,gymDone:R.gymDone,gymTotal:R.gymTotal,lastOpen:st.lastOpen||null,sore:c?(c.zones||[]):[],local:true,live:true,rpe:(st.rpe&&st.rpe.v)||null,rpeAt:(st.rpe&&st.rpe.at)||null}})}
-function adoptLive(p){loadHistory(p,true);const r=((TEAMDATA&&TEAMDATA.rows)||[]).find(x=>x.player===p.id);if(!r)return;if(r.plan)applyPlan(p,r.plan);else p.noPlan=true;p.result=r.result||null;save("p:"+p.id,stateFromServer(r.state))}
-function renderNoPlan(){const R=ringsOf();const c=R.c;const el=document.getElementById("v-today");
-  el.innerHTML=`<div class="card hero"><div class="row"><div><div class="eyebrow">${TODAY.toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"})}</div><div class="big">${P.planWait?"Loading your plan":"Plan not published yet"}</div><div class="sub">${P.planWait?"One moment, getting today's plan. Your morning check-in is open now.":"The staff publishes your targets for today a little later. Your morning check-in is open now."}</div></div>${triple([R.ci,null,null],132,`<span data-count="${R.ci}">0</span><small>check-in</small>`)}</div>
-  <div class="goals"><button class="goal ${R.ci>=100?"done":""}" style="--c:var(--r1)" data-v="checkin"><span class="dot"></span><span class="t">Morning check-in<small>${c?"Sent at "+c.at+" · "+readyWord(readinessOf(c))+" "+readinessOf(c):"60 seconds · tells the staff how you feel"}</small></span><span class="p">${c?"✓":"0"}<small>${c?"":"/1"}</small></span><span class="chev">›</span></button></div></div>${weatherCard()}`;
-  el.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));animateRings(el);wxRefresh()}
+function adoptLive(p){loadHistory(p,true);const r=((TEAMDATA&&TEAMDATA.rows)||[]).find(x=>x.player===p.id);if(!r)return;if(r.plan)applyPlan(p,r.plan);else p.noPlan=true;p.result=r.result||null;p.indiv=r.indiv||null;const o=stateFromServer(r.state);(r.indiv||[]).forEach(d=>{const x=d.state||{};if(d.date===TK)return;o.gym[d.date]=x.gym||{};o.mob[d.date]=x.mob||{};if(x.rpe)o.rpe[d.date]=x.rpe});save("p:"+p.id,o)}
+function renderNoPlan(){const indT=indivOf().find(d=>d.date===TK);const R=ringsOf();const c=R.c;const el=document.getElementById("v-today");
+  el.innerHTML=`<div class="card hero"><div class="row"><div><div class="eyebrow">${TODAY.toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"})}</div><div class="big">${P.planWait?"Loading your plan":indT?(indivDone(indT).all?"Session done":"Individual session"):"Plan not published yet"}</div><div class="sub">${P.planWait?"One moment, getting today's plan. Your morning check-in is open now.":indT?"On your own today. The session is below: open it, and tick what you did.":"The staff publishes your targets for today a little later. Your morning check-in is open now."}</div></div>${triple([R.ci,null,null],132,`<span data-count="${R.ci}">0</span><small>check-in</small>`)}</div>
+  <div class="goals"><button class="goal ${R.ci>=100?"done":""}" style="--c:var(--r1)" data-v="checkin"><span class="dot"></span><span class="t">Morning check-in<small>${c?"Sent at "+c.at+" · "+readyWord(readinessOf(c))+" "+readinessOf(c):"60 seconds · tells the staff how you feel"}</small></span><span class="p">${c?"✓":"0"}<small>${c?"":"/1"}</small></span><span class="chev">›</span></button></div></div>${P.planWait?"":(L=>L.length?indivCard(L,"On your own"):"")(indivOf().filter(d=>d.date>=TK||!indivDone(d).all))}${weatherCard()}`;
+  hookIndiv(el);el.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));animateRings(el);wxRefresh()}
 
 
 /* ---------- LIVE HISTORY: last 14 days from the hub (plan + GPS result + the day's state) feed Progress and the 7-day strip ---------- */
@@ -1748,21 +1771,31 @@ function openIndiv(d){if(!d||!Array.isArray(d.items))return;
   let sh=document.getElementById("indsheet");if(!sh){sh=document.createElement("div");sh.id="indsheet";sh.className="sp2sheet indsheet";sh.innerHTML=`<div class="sh"></div>`;document.body.appendChild(sh);sh.onclick=e=>{if(e.target===sh)sh.classList.remove("on")}}
   const dt=dayDate(d.date).toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"});
   const row=(n,note,d,tag)=>`<div class="il">${tag?`<span class="tg">${tag}</span>`:""}<div class="n">${n}${note?`<small>${note}</small>`:""}</div><div class="dd">${d||""}</div></div>`;
-  const G=d.gym&&Array.isArray(d.gym.slots)?d.gym:null;
-  sh.querySelector(".sh").innerHTML=`<div class="eyebrow">${dt}</div><div class="ih">${d.title||"Individual session"}</div><div class="muted small">${d.s||""} · on your own, no GPS</div>
+  const G=d.gym&&Array.isArray(d.gym.slots)?d.gym:null;const box=sh.querySelector(".sh"),staff=!!document.body.dataset.staff,open=d.date<=TK,st=pstate(),m=st.mob[d.date]||{},g=st.gym[d.date]||{},rv=((st.rpe||{})[d.date]||{}).v,ex=indivEx(d),r=indivDone(d);
+  const tick=(t,k,on,n,note,v)=>`<button type="button" data-${t}="${k}" class="${on?"on":""}" ${staff?"disabled":""}><span class="bx">${on?"✓":""}</span><span class="t">${n}${note?`<small>${note}</small>`:""}</span><span class="d">${v||""}</span></button>`;
+  sh.querySelector(".sh").innerHTML=`<div class="eyebrow">${dt}</div><div class="ih">${d.title||"Individual session"}</div><div class="muted small">${d.s||""} · on your own, no GPS</div>${open?`
+    <div class="isec">Pitch / running</div><div class="check">${d.items.map((x,i)=>tick("m",i,m[i],x.n,x.note,x.d)).join("")}</div>
+    ${G?`<div class="isec">Gym · ${G.title||""}</div><div class="check">${ex.map(e=>{const k=Math.min(e.sets,g[e.id]||0);return tick("g",e.id,k>=e.sets,e.slot+" · "+e.n,e.note,k&&k<e.sets?k+"/"+e.sets+" sets":e.d)}).join("")}</div>`:""}
+    ${staff||r.all?"":`<button class="iall" type="button">I did the whole session</button>`}
+    ${r.any?`<div class="isec">How hard was it? 1 very easy, 10 maximal</div><div class="irpe">${RPE_C.map((c,i)=>`<button type="button" data-r="${i+1}" aria-label="Effort ${i+1}" ${staff?"disabled":""} style="${rv===i+1?`background:${c};color:#111;border-color:var(--fg)`:""}">${i+1}</button>`).join("")}</div>`:""}
+    <div class="muted small isav">${staff?"Only the player can tick.":r.all&&rv?"✓ All done. Thank you, the staff can see it.":r.any?(r.all?"Last step: rate the session.":r.k+" of "+r.n+" done. The staff can see it."):"Tap each part you did. You can also do it later."}</div>`:`
     <div class="isec">Pitch / running</div>${d.items.map(x=>row(x.n,x.note,x.d)).join("")}
     ${G?`<div class="isec">Gym · ${G.title||""}</div>${G.slots.map(s=>s.ex.map(e=>row(e.n,e.note,e.d,s.s)).join("")).join("")}`:""}
-    <div class="muted small" style="margin-top:10px">On the day, tick it off in Today.</div><button class="cls">Close</button>`;
-  sh.querySelector(".cls").onclick=()=>sh.classList.remove("on");sh.classList.add("on")}
+    <div class="muted small" style="margin-top:10px">Open it again on ${dt} and tick what you did.</div>`}<button class="cls">Close</button>`;
+  const mark=(fn)=>{const y=box.scrollTop,s=pstate();s.mob[d.date]=s.mob[d.date]||{};s.gym[d.date]=s.gym[d.date]||{};s.rpe=s.rpe||{};fn(s);psave(s);const a=indivDone(d);if(a.all&&!r.all){confetti();toast("Great work. Session done.")}render(view);openIndiv(d);box.scrollTop=y};
+  if(open&&!staff){
+    sh.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>mark(s=>{const k=b.dataset.m,v=!s.mob[d.date][k];s.mob[d.date][k]=v;enqueue("mob",k,v?1:0,d.date)}));
+    sh.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>mark(s=>{const e=ex.find(x=>x.id===b.dataset.g),v=(s.gym[d.date][e.id]||0)>=e.sets?0:e.sets;s.gym[d.date][e.id]=v;enqueue("gym",e.id,v,d.date)}));
+    sh.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>mark(s=>{s.rpe[d.date]={v:+b.dataset.r,at:new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})};enqueue("rpe","",s.rpe[d.date],d.date)}));
+    const all=sh.querySelector(".iall");if(all)all.onclick=()=>mark(s=>{d.items.forEach((x,i)=>{if(!s.mob[d.date][i]){s.mob[d.date][i]=true;enqueue("mob",i,1,d.date)}});ex.forEach(e=>{if((s.gym[d.date][e.id]||0)<e.sets){s.gym[d.date][e.id]=e.sets;enqueue("gym",e.id,e.sets,d.date)}})})}
+  sh.querySelector(".cls").onclick=()=>sh.classList.remove("on");sh.classList.add("on");indSaveLabel()}
 function renderWeek(){
   const R=ringsOf();
   if(LIVE){const X=P.extra||{};const W0=Array.isArray(X.week)?X.week:[];const W=W0.filter(d=>!d.ahead),AH=W0.filter(d=>d.ahead);const el=document.getElementById("v-week");
-    if(!W0.length){el.innerHTML=`<div class="card"><div class="head"><div><div class="eyebrow">Week</div><h2>${TODAY.toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"})}</h2></div><span class="pill y">${P.dayType||"today"}</span></div><div class="muted" style="line-height:1.5">Your week appears here once the staff publishes the plan.</div></div>`;return}
+    if(!W0.length){el.innerHTML=`<div class="card"><div class="head"><div><div class="eyebrow">Week</div><h2>${TODAY.toLocaleDateString("en-GB",{weekday:"long",day:"2-digit",month:"long"})}</h2></div>${P.noPlan?"":`<span class="pill y">${P.dayType||"today"}</span>`}</div><div class="muted" style="line-height:1.5">Your week appears here once the staff publishes the plan.</div></div>${(L=>L.length?indivCard(L,"On your own"):"")(indivOf())}`;hookIndiv(el);return}
     const lab=(X.week_label||"Week").split(" · ");const hist={};(P.liveHist||[]).forEach(x=>hist[x.n]=x.v);
-    el.innerHTML=`<div class="card"><div class="head"><div><div class="eyebrow">${lab[0]||"Week"}</div><h2>${lab[1]||""}</h2></div><span class="pill y">${lab[2]||""}</span></div><div class="days">${W.map(d=>{const today=d.date===TK;const past=d.date<TK;const v=today?R.vals:(past&&hist[+d.n]?hist[+d.n]:null);return `<div class="dayc ${d.cls} ${today?"today":""}" ${Array.isArray(d.items)&&d.items.length?`data-ind="${d.date}"`:""}>${v?triple(v,34,""):""}<div class="d">${d.d}<b>${d.n}</b></div><span class="pill ${d.cls==="match"?"y":""}">${d.pill}</span><div class="t">${d.t}</div><div class="s">${d.s}</div></div>`}).join("")}</div><div class="muted small" style="margin-top:10px">Times come from the weekly plan. A day marked morning or afternoon gets its exact time when the staff confirms it. Rings on past days are your own.</div></div>`+(AH.length?(()=>{const f=k=>{const x=dayDate(k);return x.getDate()+" "+x.toLocaleDateString("en-GB",{month:"long"})};
-      /* 19.12.2026 (Goran): the break sessions are shown before their week starts, so the players know where the program is */
-      return `<div class="card"><div class="head"><div><div class="eyebrow">Coming up · on your own</div><h2>Individual sessions · ${f(AH[0].date)} to ${f(AH[AH.length-1].date)}</h2></div><span class="pill y">${AH.length} sessions</span></div><div class="days" style="grid-template-columns:repeat(${AH.length},minmax(0,1fr));max-width:${AH.length*150}px">${AH.map(d=>`<div class="dayc ${d.cls}" data-ind="${d.date}"><div class="d">${d.d}<b>${d.n}</b></div><span class="pill">${d.pill}</span><div class="t">${d.t}</div><div class="s">${d.s}</div></div>`).join("")}</div><div class="muted small" style="margin-top:10px">Tap a day to see the whole session. On the day it is in Today, where you tick it off.</div></div>`})():"");animateRings(el);
-    el.querySelectorAll("[data-ind]").forEach(b=>b.onclick=()=>openIndiv(W0.find(x=>x.date===b.dataset.ind)));return}
+    el.innerHTML=`<div class="card"><div class="head"><div><div class="eyebrow">${lab[0]||"Week"}</div><h2>${lab[1]||""}</h2></div><span class="pill y">${lab[2]||""}</span></div><div class="days">${W.map(d=>{const today=d.date===TK;const past=d.date<TK;const v=today?R.vals:(past&&hist[+d.n]?hist[+d.n]:null);if(d.cls==="indiv"&&Array.isArray(d.items)&&d.date!==TK)return indivTile(d);return `<div class="dayc ${d.cls} ${today?"today":""}" ${Array.isArray(d.items)&&d.items.length?`data-ind="${d.date}"`:""}>${v?triple(v,34,""):""}<div class="d">${d.d}<b>${d.n}</b></div><span class="pill ${d.cls==="match"?"y":""}">${d.pill}</span><div class="t">${d.t}</div><div class="s">${d.s}</div></div>`}).join("")}</div><div class="muted small" style="margin-top:10px">Times come from the weekly plan. A day marked morning or afternoon gets its exact time when the staff confirms it. Rings on past days are your own.</div></div>`+((L=>L.length?indivCard(L,AH.length?"Coming up · on your own":"On your own"):"")(AH.length?AH:indivOf().filter(d=>!W.some(w=>w.date===d.date)&&!indivDone(d).all)));animateRings(el);
+    hookIndiv(el);return}
   const h=`<div class="card"><div class="head"><div><div class="eyebrow">Week 18</div><h2>02 to 08 November</h2></div><span class="pill y">2 matches · 5 days</span></div><div class="days">${WEEK.map(d=>{const today=+d.n===TODAY.getDate();return `<div class="dayc ${d.cls} ${today?"today":""}">${today?triple(R.vals,34,""):""}<div class="d">${d.d}<b>${d.n}</b></div><span class="pill ${d.cls==="match"?"y":""}">${d.pill}</span><div class="t">${d.t}</div><div class="s">${d.s}</div></div>`}).join("")}</div></div>
   <div class="card c6"><div class="head"><div><div class="eyebrow">This week</div><h2>Two games in five days</h2></div></div><div class="muted" style="line-height:1.5">Sleep, food and the morning check-in matter more this week than any single gym session. If you play Wednesday, Thursday is full recovery and Friday brings one speed exposure before Sunday.</div></div>
   <div class="card c6"><div class="head"><div><div class="eyebrow">How your week is built</div><h2>Your pattern</h2></div></div><div class="chips"><span class="chip y">MD+1 · recover or compensate</span><span class="chip">MD-2 · speed and power</span><span class="chip">MD-1 · short and sharp</span><span class="chip">MATCH · everything</span></div><div class="muted" style="font-size:13.5px;margin-top:12px">Your pitch targets each day are a share of your own match numbers, so the plan is yours, not the team average. On a match day the gym ring is not planned, so check-in plus the match close the day.</div></div>`;
